@@ -14,6 +14,7 @@ import { tftpMainModule } from '@modules/tftp/main'
 import { ftpMainModule } from '@modules/ftp/main'
 import { proxyMainModule } from '@modules/proxy/main'
 import { coapMainModule } from '@modules/coap/main'
+import { mcpMainModule } from '@modules/mcp/main'
 import { simulatorMainModule } from '@modules/simulator/main'
 import { trendsMainModule } from '@modules/trends/main'
 import { caMainModule } from '@modules/ca/main'
@@ -42,6 +43,7 @@ export const mainModules = [
   ftpMainModule,
   proxyMainModule,
   coapMainModule,
+  mcpMainModule,
   simulatorMainModule,
   trendsMainModule,
   caMainModule,

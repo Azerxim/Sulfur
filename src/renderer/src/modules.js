@@ -14,6 +14,7 @@ import tftp from '@modules/tftp/renderer'
 import ftp from '@modules/ftp/renderer'
 import proxy from '@modules/proxy/renderer'
 import coap from '@modules/coap/renderer'
+import mcp from '@modules/mcp/renderer'
 import simulator from '@modules/simulator/renderer'
 import trends from '@modules/trends/renderer'
 import ca from '@modules/ca/renderer'
@@ -27,7 +28,7 @@ import serial from '@modules/serial/renderer'
  */
 export const moduleGroups = [
   { id: 'automation', modules: [opcua, modbus, s7, plcsim] },
-  { id: 'it', modules: [http, ntp, mqtt, snmp, syslog, dns, dhcp, ldap, ftp, tftp, coap, proxy] },
+  { id: 'it', modules: [http, ntp, mqtt, snmp, syslog, dns, dhcp, ldap, ftp, tftp, coap, mcp, proxy] },
   { id: 'tools', modules: [simulator, trends, ca, explorer, serial] }
 ]
 

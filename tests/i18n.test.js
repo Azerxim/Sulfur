@@ -58,6 +58,8 @@ import proxyEn from '@modules/proxy/shared/locales/en'
 import proxyFr from '@modules/proxy/shared/locales/fr'
 import coapEn from '@modules/coap/shared/locales/en'
 import coapFr from '@modules/coap/shared/locales/fr'
+import mcpEn from '@modules/mcp/shared/locales/en'
+import mcpFr from '@modules/mcp/shared/locales/fr'
 
 /** Fusion profonde : l'application et le SDK partagent des espaces de noms (errors). */
 const merge = (a, b) =>
@@ -91,7 +93,8 @@ const dictionaries = {
     ...ftpEn,
     ...serialEn,
     ...proxyEn,
-    ...coapEn
+    ...coapEn,
+    ...mcpEn
   },
   fr: {
     ...merge(sdkFr, coreFr),
@@ -115,7 +118,8 @@ const dictionaries = {
     ...ftpFr,
     ...serialFr,
     ...proxyFr,
-    ...coapFr
+    ...coapFr,
+    ...mcpFr
   }
 }
 

@@ -12,6 +12,7 @@ import { mainModules } from './modules'
 import { WINDOW_BACKGROUNDS, applyNativeTheme, flushPreferences, loadPreferences } from './preferences'
 import { systemMainModule } from './system-info'
 import { updaterMainModule } from './updater'
+import { aiControlMainModule } from './ai-control'
 import icon from '../../resources/icon.png?asset'
 
 const host = new ModuleHost()
@@ -66,7 +67,8 @@ app.whenReady().then(async () => {
   // Modules désactivés dans les Paramètres : configuration chargée, module non activé.
   const disabled = [].concat(prefs.disabledModules ?? [])
   const builtinIds = mainModules.map((mod) => mod.manifest.id)
-  await host.load([systemMainModule, updaterMainModule, ...mainModules], {
+  // Pilotage IA après les modules intégrés : il utilise leurs points et s'arrête avant eux.
+  await host.load([systemMainModule, updaterMainModule, ...mainModules, aiControlMainModule], {
     disabled: disabled.filter((id) => builtinIds.includes(id))
   })
   // Modules externes ensuite : ils peuvent utiliser les points des modules intégrés.

@@ -148,6 +148,7 @@ export default {
     tabs: {
       general: 'General',
       modules: 'Modules',
+      aiControl: 'AI control',
       updates: 'Updates'
     },
     preferences: 'Preferences',
@@ -262,6 +263,51 @@ export default {
       exportedKept: 'The file also contains the kept configurations of modules that are not installed: {modules}',
       kept: 'Configurations kept for modules that are not installed, applied once they are installed and loaded: {modules}',
       ignored: 'Ignored sections (invalid or reserved identifier, incorrect content): {modules}'
+    },
+    aiControl: {
+      title: 'MCP control server',
+      running: 'Running · {requests} request(s) · {sessions} session(s)',
+      stopped: 'Stopped',
+      enabled: 'AI control',
+      enabledHint:
+        'MCP server (Model Context Protocol, Streamable HTTP) that lets an AI such as Claude read and write the data points of active modules and inject faults into them. Restarted when Sulfur starts.',
+      address: 'Listen address',
+      addressHint: 'Interface, port and path. The server restarts if you change them while it runs.',
+      host: 'Listen interface',
+      port: 'Port (TCP)',
+      path: 'Path',
+      token: 'Token (Bearer)',
+      tokenHint: 'Required from clients when set. Essential if the server listens beyond this computer.',
+      noToken: 'None: open local access',
+      generateToken: 'Generate a token',
+      allowWrite: 'Writing data points',
+      allowWriteHint: 'write_point tool: the AI can change the values of writable points.',
+      allowFaults: 'Fault injection',
+      allowFaultsHint:
+        'inject_fault, list_faults and clear_faults tools: the AI can cause delays, cuts and errors in modules. They add to the simulator’s faults and are cleared when the server stops.',
+      securityHint:
+        'Requests from a web page whose origin is not local are rejected. The token is not part of the configuration export.',
+      connectTitle: 'Connect an AI client',
+      claudeCode: 'Claude Code',
+      jsonConfig: 'Other clients (JSON configuration)',
+      connectHint:
+        'Turn AI control on, then add the server to your AI client. The token, if any, is included: do not share these lines.',
+      faultsTitle: 'Faults injected by the AI ({count})',
+      fault: 'Fault',
+      module: 'Module',
+      details: 'Settings and points',
+      until: 'Ends',
+      untilCleared: 'until cleared',
+      clearFault: 'Clear this fault',
+      clearAll: 'Clear all',
+      noFault: 'No injected fault.',
+      scopeTitle: 'Access given to the AI',
+      faultTypes: 'Available faults',
+      points: 'Points',
+      noModule: 'No active module publishes data points.',
+      log: 'Log',
+      clearLog: 'Clear the log',
+      emptyLog: 'No events.'
     },
     updates: {
       title: 'Updates',

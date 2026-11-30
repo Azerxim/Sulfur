@@ -76,6 +76,24 @@ describe('Modules activés et désactivés', () => {
     expect(host.activeModules().map((m) => m.manifest.id)).toEqual(['a', 'c'])
   })
 
+  it('réunit les défauts injectés par plusieurs modules dans un même module', async () => {
+    const received = []
+    const api = { name: 'Target', points: () => [], read: () => ({}), setFaults: (f) => received.push(f) }
+    c.ctx.expose(api)
+    // Deux sources : le module a (comme le simulateur) et un autre appelant (comme le pilotage).
+    const fromA = a.ctx.peers().find((p) => p.id === 'c').api
+    const fromOther = host.peerApi('c', api, 'ai-control')
+    fromA.setFaults([{ id: 'sim-1', type: 'delay' }])
+    fromOther.setFaults([{ id: 'mcp-1', type: 'cut' }])
+    expect(received.at(-1).map((f) => f.id)).toEqual(['sim-1', 'mcp-1'])
+    // Chaque source ne remplace que ses propres défauts.
+    fromA.setFaults([])
+    expect(received.at(-1).map((f) => f.id)).toEqual(['mcp-1'])
+    expect(fromA.name).toBe('Target')
+    host.release('c')
+    expect(host.faultSources.has('c')).toBe(false)
+  })
+
   it('refuse de désactiver un module en marche', async () => {
     a.running = true
     await expect(host.setDisabled(['a'], ['a', 'b', 'c'])).rejects.toThrow(

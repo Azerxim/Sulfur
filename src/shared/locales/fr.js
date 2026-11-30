@@ -150,6 +150,7 @@ export default {
     tabs: {
       general: 'Général',
       modules: 'Modules',
+      aiControl: 'Pilotage IA',
       updates: 'Mises à jour'
     },
     preferences: 'Préférences',
@@ -265,6 +266,51 @@ export default {
       exportedKept: 'Le fichier contient aussi les configurations conservées des modules non installés : {modules}',
       kept: 'Configurations conservées pour les modules non installés, appliquées quand ils seront installés et chargés : {modules}',
       ignored: 'Sections ignorées (identifiant invalide ou réservé, contenu incorrect) : {modules}'
+    },
+    aiControl: {
+      title: 'Serveur MCP de pilotage',
+      running: 'En marche · {requests} requête(s) · {sessions} session(s)',
+      stopped: 'Arrêté',
+      enabled: 'Pilotage par une IA',
+      enabledHint:
+        'Serveur MCP (Model Context Protocol, HTTP Streamable) qui permet à une IA comme Claude de lire et d’écrire les points de données des modules actifs et d’y injecter des défauts. Relancé au démarrage de Sulfur.',
+      address: "Adresse d'écoute",
+      addressHint: 'Interface, port et chemin. Le serveur redémarre si vous les modifiez en marche.',
+      host: "Interface d'écoute",
+      port: 'Port (TCP)',
+      path: 'Chemin',
+      token: 'Jeton (Bearer)',
+      tokenHint: 'Exigé des clients s’il est défini. Indispensable si le serveur écoute au-delà de ce poste.',
+      noToken: 'Aucun : accès libre en local',
+      generateToken: 'Générer un jeton',
+      allowWrite: 'Écriture des points',
+      allowWriteHint: 'Outil write_point : l’IA peut modifier les valeurs des points modifiables.',
+      allowFaults: 'Injection de défauts',
+      allowFaultsHint:
+        'Outils inject_fault, list_faults et clear_faults : l’IA peut provoquer délais, coupures et erreurs dans les modules. Ils s’ajoutent à ceux du simulateur et sont retirés à l’arrêt du serveur.',
+      securityHint:
+        "Les requêtes d'une page web dont l'origine n'est pas locale sont refusées. Le jeton n'est pas inclus dans l'export des configurations.",
+      connectTitle: 'Connecter un client IA',
+      claudeCode: 'Claude Code',
+      jsonConfig: 'Autres clients (configuration JSON)',
+      connectHint:
+        'Activez le pilotage, puis ajoutez le serveur à votre client IA. Le jeton éventuel est inclus : ne partagez pas ces lignes.',
+      faultsTitle: 'Défauts injectés par l’IA ({count})',
+      fault: 'Défaut',
+      module: 'Module',
+      details: 'Réglages et points',
+      until: 'Fin',
+      untilCleared: 'jusqu’au retrait',
+      clearFault: 'Retirer ce défaut',
+      clearAll: 'Tout retirer',
+      noFault: 'Aucun défaut injecté.',
+      scopeTitle: 'Accès donné à l’IA',
+      faultTypes: 'Défauts possibles',
+      points: 'Points',
+      noModule: 'Aucun module actif ne publie de points.',
+      log: 'Journal',
+      clearLog: 'Vider le journal',
+      emptyLog: 'Aucun événement.'
     },
     updates: {
       title: 'Mises à jour',

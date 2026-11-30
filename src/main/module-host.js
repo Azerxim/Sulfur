@@ -29,7 +29,8 @@ const moduleName = (mod) => moduleT(mod.manifest.id)(`${mod.manifest.id}.name`, 
  *    process principal, comme les flux déployés du simulateur)
  *  - ctx.expose(api) : publie les points de données du module pour les autres modules
  *    (contrat décrit dans `points.js` du SDK)
- *  - ctx.peers() : points publiés par les autres modules actifs, [{ id, api }]
+ *  - ctx.peers() : points publiés par les autres modules actifs, [{ id, api }] ; `api.setFaults`
+ *    n'y remplace que les défauts injectés par l'appelant (voir peerApi)
  *  - ctx.log(...args)
  *
  * Chaque module dispose aussi d'une configuration enregistrée (`<dataDir>/config.json`), lue et écrite
@@ -60,6 +61,30 @@ export class ModuleHost {
   configs = new Map()
   /** Points publiés par les modules (ctx.expose), par identifiant de module. */
   apis = new Map()
+  /**
+   * Défauts injectés dans chaque module, par source : module visé -> (module appelant -> défauts).
+   * Plusieurs modules (simulateur, pilotage MCP) peuvent ainsi injecter des défauts dans un même
+   * module sans effacer ceux des autres : le module reçoit la réunion de toutes les sources.
+   */
+  faultSources = new Map()
+
+  /**
+   * Vue des points de `target` donnée au module `caller` : `setFaults` n'y remplace que les défauts
+   * de `caller`. Les autres membres sont ceux de l'API publiée (prototype : `this` conservé).
+   */
+  peerApi(target, api, caller) {
+    if (typeof api.setFaults !== 'function') return api
+    const sources = this.faultSources
+    return Object.assign(Object.create(api), {
+      setFaults(faults) {
+        const byCaller = sources.get(target) ?? new Map()
+        sources.set(target, byCaller)
+        if (faults?.length) byCaller.set(caller, faults)
+        else byCaller.delete(caller)
+        return api.setFaults([...byCaller.values()].flat())
+      }
+    })
+  }
 
   /**
    * `disabled` : modules à ne pas activer (leur configuration est chargée quand même) ;
@@ -160,6 +185,9 @@ export class ModuleHost {
     for (const channel of ctx.channels) ipcMain.removeHandler(channel)
     ctx.channels.clear()
     this.apis.delete(id)
+    // Défauts reçus par ce module oubliés (il repart sans défaut à sa réactivation) ; ceux qu'il
+    // injectait ailleurs ont été retirés par son arrêt (simulateur, pilotage).
+    this.faultSources.delete(id)
   }
 
   /**
@@ -222,6 +250,7 @@ export class ModuleHost {
 
   createContext(id) {
     const apis = this.apis
+    const host = this
     const channels = new Set()
     return {
       dataDir: join(app.getPath('userData'), 'modules', id),
@@ -231,7 +260,9 @@ export class ModuleHost {
         apis.set(id, api)
       },
       peers() {
-        return [...apis].filter(([peer]) => peer !== id).map(([peer, api]) => ({ id: peer, api }))
+        return [...apis]
+          .filter(([peer]) => peer !== id)
+          .map(([peer, api]) => ({ id: peer, api: host.peerApi(peer, api, id) }))
       },
       handle(action, fn) {
         const channel = `${id}:${action}`
