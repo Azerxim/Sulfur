@@ -45,6 +45,24 @@ export function savePreferences(patch) {
   return { ...current }
 }
 
+/**
+ * Modules désactivés au démarrage : ceux choisis par l'utilisateur, plus les modules de `modules`
+ * marqués `disabledByDefault` qui n'ont encore jamais été rencontrés. Ces derniers sont mémorisés
+ * (`defaultDisabledApplied`) : un module réactivé par l'utilisateur le reste aux démarrages suivants.
+ */
+export function applyDefaultDisabled(modules) {
+  const prefs = loadPreferences()
+  const disabled = [].concat(prefs.disabledModules ?? [])
+  const applied = [].concat(prefs.defaultDisabledApplied ?? [])
+  const fresh = modules
+    .filter((mod) => mod.disabledByDefault && !applied.includes(mod.manifest.id))
+    .map((mod) => mod.manifest.id)
+  if (!fresh.length) return disabled
+  const next = [...new Set([...disabled, ...fresh])]
+  savePreferences({ disabledModules: next, defaultDisabledApplied: [...applied, ...fresh] })
+  return next
+}
+
 /** Attend la fin des écritures en cours (avant de quitter). */
 export const flushPreferences = () => writing
 

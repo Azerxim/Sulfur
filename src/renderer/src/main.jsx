@@ -7,6 +7,7 @@ import { loadModuleConfigs, setModuleExtensions } from '@azerxim/sulfur-sdk/host
 import { availableModules, loadDisabledModules, loadRejectedModules } from './enabled-modules'
 import { loadExternalModules } from './external-modules'
 import { loadModuleActivity } from './activity'
+import { loadMcpServers } from './mcp-servers'
 import App from './App'
 import './index.css'
 
@@ -27,7 +28,9 @@ loadExternalModules()
   .then(() =>
     Promise.all([
       loadModuleConfigs(availableModules().modules.map((m) => m.manifest.id)),
-      loadDisabledModules().then((list) => (preferences.disabledModules = list))
+      loadDisabledModules().then((list) => (preferences.disabledModules = list)),
+      // Serveurs MCP installés : une page chacun dans la barre latérale.
+      loadMcpServers()
     ])
   )
   .then(() => {

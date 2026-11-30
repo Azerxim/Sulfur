@@ -23,7 +23,7 @@ vi.mock('electron', () => ({
 
 const { ModuleHost } = await import('../src/main/module-host')
 const { ExternalModules } = await import('../src/main/external-modules')
-const { savePreferences } = await import('../src/main/preferences')
+const { applyDefaultDisabled, loadPreferences, savePreferences } = await import('../src/main/preferences')
 
 const invoke = (channel, ...args) => electron.handlers.get(channel)(null, ...args)
 
@@ -92,6 +92,16 @@ describe('Modules activés et désactivés', () => {
     expect(fromA.name).toBe('Target')
     host.release('c')
     expect(host.faultSources.has('c')).toBe(false)
+  })
+
+  it('désactive une seule fois les modules désactivés par défaut', () => {
+    const modules = [{ manifest: { id: 'x' }, disabledByDefault: true }, { manifest: { id: 'y' } }]
+    savePreferences({ disabledModules: ['a'], defaultDisabledApplied: [] })
+    expect(applyDefaultDisabled(modules)).toEqual(['a', 'x'])
+    expect(loadPreferences()).toMatchObject({ disabledModules: ['a', 'x'], defaultDisabledApplied: ['x'] })
+    // Réactivé par l'utilisateur : il le reste.
+    savePreferences({ disabledModules: [] })
+    expect(applyDefaultDisabled(modules)).toEqual([])
   })
 
   it('refuse de désactiver un module en marche', async () => {

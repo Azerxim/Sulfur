@@ -50,5 +50,23 @@ other clients, and lists injected faults (each can be cleared), reachable module
 The AI's faults add to the simulator's without erasing them; they are cleared when the server stops or
 fault injection is turned off. The token is not part of the configuration export.
 
+## Installed MCP servers
+
+The **MCP servers** module (MCP group) is **disabled by default**: turn it on in _Settings → Modules_.
+The **MCP** section of the sidebar then holds the MCP module, the **MCP servers** page and one entry per
+installed server, with its state (running, starting, stopped, failed). It cannot be disabled while a
+server is running.
+
+- **Add**: name, **stdio** transport (command, arguments one per line, working directory, environment
+  variables: Sulfur launches the process and talks to it over its standard input and output) or
+  **Streamable HTTP** (URL, token, optional launch command), timeout, start when Sulfur starts.
+  Example: TiaMcp, stdio transport, command `C:\Program Files\TiaMcp\TiaMcp.exe`.
+- **Import** the servers declared in Claude Code (`~/.claude.json`), Claude Desktop, Cursor and
+  VS Code; their files are not changed.
+- **Server page**: start, stop, restart; announced server, protocol, process; explorer for tools,
+  resources and prompts; log (the server's error output); JSON-RPC exchange history; configuration
+  and removal.
+- Launched processes (and their children) are stopped when the server stops and when Sulfur quits.
+
 Limitations: no server-initiated SSE stream (GET returns 405), hence no unsolicited notifications
 (`listChanged`) and no resource subscriptions; no OAuth authorization.

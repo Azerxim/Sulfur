@@ -47,7 +47,8 @@ function initialArguments(tab, item) {
   return '{}'
 }
 
-function Explorer({ api, status, run }) {
+/** Explorateur des outils, ressources et prompts d'un serveur connecté (pi : callTool, readResource, getPrompt). */
+export function Explorer({ api, status, run }) {
   const lists = { tools: status.tools ?? [], resources: status.resources ?? [], prompts: status.prompts ?? [] }
   const [tab, setTab] = useState('tools')
   const [selected, setSelected] = useState('')
@@ -140,7 +141,8 @@ function Explorer({ api, status, run }) {
   )
 }
 
-function HistoryCard({ api }) {
+/** Historique des échanges JSON-RPC (pi : history, onExchange, clearHistory). */
+export function HistoryCard({ api }) {
   const [history, setHistory] = useState([])
   useEffect(() => {
     api.history().then(setHistory)

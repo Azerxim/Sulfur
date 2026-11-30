@@ -24,6 +24,7 @@ src/
 │   ├── system-info.js       # PC information (system:* channels)
 │   ├── updater.js           # Automatic updates (electron-updater)
 │   ├── ai-control.js        # AI control: MCP server (Settings → AI control)
+│   ├── mcp-servers.js       # Installed MCP servers: launch, stop, test (MCP section)
 │   └── releases.js          # Release notes
 ├── preload/index.js         # Secure bridge: window.sulfur.invoke / on
 ├── renderer/                # React interface

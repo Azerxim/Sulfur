@@ -20,11 +20,14 @@ import { trendsMainModule } from '@modules/trends/main'
 import { caMainModule } from '@modules/ca/main'
 import { explorerMainModule } from '@modules/explorer/main'
 import { serialMainModule } from '@modules/serial/main'
+import { mcpServersMainModule } from './mcp-servers'
 
 /**
  * Modules chargés côté process principal. Ajouter les nouveaux modules ici.
  * Les modules transverses (simulateur, courbes) viennent après les modules de protocole dont ils
- * utilisent les points : ils sont ainsi arrêtés avant eux.
+ * utilisent les points : ils sont ainsi arrêtés avant eux. Un module qui exporte
+ * `disabledByDefault: true` est désactivé la première fois qu'il est rencontré (voir
+ * applyDefaultDisabled) : l'utilisateur l'active dans Paramètres → Modules.
  */
 export const mainModules = [
   opcuaMainModule,
@@ -48,5 +51,7 @@ export const mainModules = [
   trendsMainModule,
   caMainModule,
   explorerMainModule,
-  serialMainModule
+  serialMainModule,
+  // Serveurs MCP installés (module de l'application, désactivé par défaut).
+  mcpServersMainModule
 ]

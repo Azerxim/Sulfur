@@ -12,10 +12,21 @@ import PageHeader from './components/PageHeader'
 import CommandPalette from './components/CommandPalette'
 import ModuleErrorBoundary from './components/ModuleErrorBoundary'
 import { selectSettingsTab } from './pages/SettingsPage'
+import { useMcpPages, withMcpGroup } from './mcp-pages'
+import { loadMcpServers } from './mcp-servers'
 
 export default function App() {
+  const { pageGroups: moduleGroups, modules, pageOf, isDisabled } = useEnabledModules()
+  // Serveurs MCP installés : une page par serveur dans la section MCP, si le module « Serveurs MCP »
+  // est activé (désactivé par défaut).
+  const mcpServersEnabled = !isDisabled('mcp-servers')
+  const mcpPages = useMcpPages(mcpServersEnabled)
+  // Module activé dans les Paramètres : liste des serveurs lue de nouveau (ses canaux existent).
+  useEffect(() => {
+    if (mcpServersEnabled) loadMcpServers()
+  }, [mcpServersEnabled])
   // Modules externes compris : ajoutés avant le premier rendu.
-  const allPages = [...rendererModules, ...appPages]
+  const allPages = [...rendererModules, ...appPages, ...mcpPages]
   const pageIds = allPages.map((p) => p.manifest.id)
   const { t } = useI18n()
   const text = useManifestText()
@@ -25,14 +36,16 @@ export default function App() {
   const [lastId, setLastId] = useStoredState('sulfur:lastPage', 'home', pageIds)
   const [activeId, setActiveId] = useState(() => (pageIds.includes(prefs.startPage) ? prefs.startPage : lastId))
   const [palette, setPalette] = useState(false)
-  const { pageGroups, modules, pageOf, isDisabled } = useEnabledModules()
+  const pageGroups = withMcpGroup(moduleGroups, mcpPages)
   // Onglets apportés par les modules activés à d'autres modules (extensions), suivis à chaque
   // activation ou désactivation.
   useEffect(() => setModuleExtensions(modules), [modules])
   // Module désactivé (page de démarrage, dernière page, lien) : page d'accueil à la place.
   // Module sans page (il complète d'autres modules) : la page du module qu'il complète.
   const pageId = (id) => (rendererModules.some((m) => m.manifest.id === id) ? pageOf(id) : id)
-  const shownId = isDisabled(activeId) ? 'home' : (pageId(activeId) ?? 'home')
+  // Page introuvable (serveur MCP supprimé, module Serveurs MCP désactivé) : accueil.
+  const wantedId = isDisabled(activeId) ? 'home' : (pageId(activeId) ?? 'home')
+  const shownId = pageIds.includes(wantedId) ? wantedId : 'home'
   const active = allPages.find((m) => m.manifest.id === shownId)
   const isModule = rendererModules.includes(active)
   const select = (id) => {
@@ -76,7 +89,7 @@ export default function App() {
               />
               <div className="min-h-0 flex-1 overflow-auto">
                 <ModuleErrorBoundary key={active.manifest.id} moduleId={isModule ? active.manifest.id : null}>
-                  <active.Component onNavigate={select} />
+                  <active.Component onNavigate={select} {...active.props} />
                 </ModuleErrorBoundary>
               </div>
             </>
@@ -87,7 +100,12 @@ export default function App() {
       </div>
       <StatusBar modules={modules} onSelect={select} />
       {palette && (
-        <CommandPalette groups={pageGroups} pages={appPages} onSelect={select} onClose={() => setPalette(false)} />
+        <CommandPalette
+          groups={pageGroups}
+          pages={[...appPages, ...mcpPages]}
+          onSelect={select}
+          onClose={() => setPalette(false)}
+        />
       )}
     </div>
   )

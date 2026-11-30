@@ -27,6 +27,9 @@ Désactiver un module dont le serveur tourne ou dont le client est connecté est
 d'abord. Un module réactivé est chargé immédiatement. La liste est conservée dans
 `<userData>/preferences.json` (`disabledModules`).
 
+Certains modules sont **désactivés par défaut** (Serveurs MCP) : ils le sont la première fois que
+Sulfur les rencontre, puis restent tels que l'utilisateur les règle (`defaultDisabledApplied`).
+
 ## Modules refusés
 
 Avant de charger un module, le process principal vérifie son [manifeste](architecture.md#manifeste).

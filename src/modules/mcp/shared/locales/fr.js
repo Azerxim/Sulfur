@@ -145,7 +145,12 @@ export default {
       faultWithoutPoints: 'Le défaut {type} ne peut pas viser des points précis',
       pointOutsideModule: 'Le point {key} n’appartient pas au module {module}',
       invalidDuration: 'Durée invalide (0 à {max} s)',
-      unknownFault: 'Défaut inconnu : {id}'
+      unknownFault: 'Défaut inconnu : {id}',
+      noCommand: 'Indiquez la commande qui lance le serveur',
+      commandNotFound: 'Commande introuvable : {command}',
+      launchFailed: 'Impossible de lancer {command} : {message}',
+      processExited: 'Le processus du serveur s’est arrêté (code {code})',
+      processNotRunning: "Le processus du serveur n'est pas lancé"
     }
   }
 }

@@ -9,7 +9,13 @@ import { registerModuleScheme, serveModulePackages } from './module-packages'
 import { registerConfigTransfer } from './config-transfer'
 import { registerModuleSwitch } from './module-switch'
 import { mainModules } from './modules'
-import { WINDOW_BACKGROUNDS, applyNativeTheme, flushPreferences, loadPreferences } from './preferences'
+import {
+  WINDOW_BACKGROUNDS,
+  applyDefaultDisabled,
+  applyNativeTheme,
+  flushPreferences,
+  loadPreferences
+} from './preferences'
 import { systemMainModule } from './system-info'
 import { updaterMainModule } from './updater'
 import { aiControlMainModule } from './ai-control'
@@ -64,8 +70,9 @@ app.whenReady().then(async () => {
   const prefs = loadPreferences()
   // Langue des messages du process principal dès le démarrage (avant le chargement de l'interface).
   setLanguage(prefs.language)
-  // Modules désactivés dans les Paramètres : configuration chargée, module non activé.
-  const disabled = [].concat(prefs.disabledModules ?? [])
+  // Modules désactivés dans les Paramètres : configuration chargée, module non activé. Les modules
+  // désactivés par défaut le sont à leur première apparition.
+  const disabled = applyDefaultDisabled(mainModules)
   const builtinIds = mainModules.map((mod) => mod.manifest.id)
   // Pilotage IA après les modules intégrés : il utilise leurs points et s'arrête avant eux.
   await host.load([systemMainModule, updaterMainModule, ...mainModules, aiControlMainModule], {

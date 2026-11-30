@@ -53,5 +53,25 @@ journal des requêtes. Les défauts de l'IA s'ajoutent à ceux du simulateur san
 retirés à l'arrêt du serveur ou quand l'injection est interdite. Le jeton reste hors de l'export des
 configurations.
 
+## Serveurs MCP installés
+
+Le module **Serveurs MCP** (groupe MCP) est **désactivé par défaut** : activez-le dans _Paramètres →
+Modules_. La section **MCP** de la barre latérale regroupe alors le module MCP, la page **Serveurs MCP**
+et une entrée par serveur installé, avec son état (en marche, démarrage, arrêté, en erreur). Il ne
+peut pas être désactivé tant qu'un serveur est lancé.
+
+- **Ajout** : nom, transport **stdio** (commande, arguments un par ligne, dossier de travail,
+  variables d'environnement : Sulfur lance le processus et lui parle sur son entrée et sa sortie
+  standard) ou **HTTP Streamable** (adresse, jeton, commande de lancement facultative), délai
+  d'attente, démarrage automatique au lancement de Sulfur. Exemple : TiaMcp, transport stdio,
+  commande `C:\Program Files\TiaMcp\TiaMcp.exe`.
+- **Import** des serveurs déclarés dans Claude Code (`~/.claude.json`), Claude Desktop, Cursor et
+  VS Code ; leurs fichiers ne sont pas modifiés.
+- **Page d'un serveur** : démarrage, arrêt, redémarrage ; serveur annoncé, protocole, processus ;
+  explorateur des outils, ressources et prompts ; journal (sortie d'erreur du serveur) ; historique
+  des échanges JSON-RPC ; configuration et suppression.
+- Les processus lancés (et leurs descendants) sont arrêtés à l'arrêt du serveur et à la fermeture de
+  Sulfur.
+
 Limites : pas de flux SSE ouvert par le serveur (GET répond 405), donc pas de notifications
 spontanées (`listChanged`), ni d'abonnement aux ressources ; pas d'autorisation OAuth.

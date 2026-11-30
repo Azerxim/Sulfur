@@ -145,7 +145,12 @@ export default {
       faultWithoutPoints: 'The {type} fault cannot target specific points',
       pointOutsideModule: 'Point {key} does not belong to module {module}',
       invalidDuration: 'Invalid duration (0 to {max} s)',
-      unknownFault: 'Unknown fault: {id}'
+      unknownFault: 'Unknown fault: {id}',
+      noCommand: 'Give the command that launches the server',
+      commandNotFound: 'Command not found: {command}',
+      launchFailed: 'Could not launch {command}: {message}',
+      processExited: 'The server process exited (code {code})',
+      processNotRunning: 'The server process is not running'
     }
   }
 }

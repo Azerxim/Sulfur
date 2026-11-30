@@ -5,7 +5,8 @@ export default {
     groups: {
       tools: 'Outils',
       automation: 'Automatismes industriels',
-      it: 'Informatique et supervision'
+      it: 'Informatique et supervision',
+      mcp: 'MCP'
     },
     noModule: 'Aucun module chargé',
     moduleError: "Cette page n'a pas pu être affichée.",
@@ -98,7 +99,8 @@ export default {
     groups: {
       tools: 'Travaillent sur les points de données de tous les modules de protocole.',
       automation: 'Protocoles industriels et automates.',
-      it: 'Services réseau, messagerie et supervision.'
+      it: 'Services réseau, messagerie et supervision.',
+      mcp: 'Serveurs MCP simulés, client MCP et serveurs MCP installés sur la machine.'
     },
     stats: {
       active: 'Modules actifs',
@@ -143,6 +145,94 @@ export default {
     interfaces: 'Interfaces réseau',
     showInternal: 'Afficher les interfaces internes',
     internal: 'interne'
+  },
+  'mcp-servers': {
+    name: 'Serveurs MCP',
+    description: 'Serveurs MCP installés sur la machine : lancement, arrêt et test de leurs outils'
+  },
+  mcpServers: {
+    add: 'Ajouter un serveur',
+    list: 'Serveurs installés ({count})',
+    empty: 'Aucun serveur. Ajoutez-en un, ou importez ceux déclarés dans vos clients IA.',
+    hint: 'Sulfur lance les serveurs stdio (et les serveurs HTTP à commande de lancement) et les arrête avec lui. Chaque serveur a sa page dans la section MCP.',
+    open: 'Ouvrir la page du serveur',
+    remove: 'Supprimer',
+    confirmRemove: 'Confirmer la suppression',
+    columns: {
+      server: 'Serveur',
+      target: 'Commande ou adresse',
+      tools: 'Outils',
+      actions: 'Actions'
+    },
+    transports: {
+      stdio: 'stdio (commande locale)',
+      http: 'HTTP Streamable'
+    },
+    states: {
+      running: 'En marche',
+      starting: 'Démarrage…',
+      stopped: 'Arrêté',
+      error: 'En erreur'
+    },
+    form: {
+      name: 'Nom',
+      transport: 'Transport',
+      timeout: "Délai d'attente (ms)",
+      url: 'Adresse du serveur',
+      token: 'Jeton (Bearer)',
+      noToken: 'Aucun',
+      launch: 'Lancer une commande avant de se connecter (le serveur est arrêté avec Sulfur)',
+      command: 'Commande (exécutable)',
+      cwd: 'Dossier de travail',
+      cwdDefault: 'Par défaut : celui de Sulfur',
+      args: 'Arguments (un par ligne)',
+      env: 'Variables d’environnement (NOM=valeur, une par ligne)',
+      commandHint:
+        'Chemin d’un exécutable (.exe), ou commande du PATH comme npx, uvx ou node. Les arguments sont passés tels quels, sans guillemets.',
+      autoStart: 'Démarrer au lancement de Sulfur',
+      save: 'Enregistrer',
+      add: 'Ajouter',
+      cancel: 'Annuler'
+    },
+    import: {
+      open: 'Importer',
+      title: 'Importer depuis les clients IA',
+      hint: 'Serveurs déclarés dans Claude Code, Claude Desktop, Cursor et VS Code sur cette machine. Leur configuration est copiée dans Sulfur ; les fichiers des clients ne sont pas modifiés.',
+      none: 'Aucun serveur MCP trouvé dans les clients IA de cette machine.',
+      already: 'déjà importé',
+      import: 'Importer ({count})',
+      search: 'Rechercher de nouveau'
+    },
+    server: {
+      missing: 'Ce serveur n’existe plus.',
+      restart: 'Redémarrer',
+      serverInfo: 'Serveur annoncé',
+      protocol: 'Protocole',
+      pid: 'Processus (PID)',
+      since: 'Démarré à',
+      config: 'Configuration',
+      restartToApply: 'Le serveur est en marche : redémarrez-le pour appliquer les modifications.',
+      removeWarning: 'Le serveur sera arrêté et sa configuration supprimée.',
+      log: 'Journal du serveur',
+      clearLog: 'Vider le journal',
+      emptyLog: 'Aucun événement. La sortie d’erreur du serveur s’affiche ici.'
+    },
+    log: {
+      starting: 'Démarrage : {target}',
+      started: 'Connecté à {server} · {tools} outil(s)',
+      stopped: 'Serveur arrêté',
+      exited: 'Le processus du serveur s’est arrêté (code {code})',
+      notification: 'Notification {method}'
+    },
+    errors: {
+      emptyName: 'Donnez un nom au serveur',
+      duplicateName: 'Un serveur s’appelle déjà « {name} »',
+      noCommand: 'Indiquez la commande qui lance le serveur',
+      invalidUrl: 'Adresse invalide : {url}',
+      unknown: 'Serveur MCP inconnu : {id}',
+      alreadyStarted: 'Le serveur est déjà démarré',
+      notStarted: "Le serveur n'est pas démarré"
+    }
   },
   settings: {
     name: 'Paramètres',
