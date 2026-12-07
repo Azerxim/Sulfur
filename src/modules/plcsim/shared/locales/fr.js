@@ -6,9 +6,16 @@ export default {
       "S7-PLCSIM Advanced ne fonctionne que sous Windows : son API est une bibliothèque Windows native (.NET Framework et C++), que Linux et macOS ne peuvent pas charger, même avec les DLL. Ce module n'est donc pas disponible sur ce système. Le module Siemens S7 peut joindre une instance PLCSim Advanced d'un autre PC par le réseau (PUT/GET).",
     tabs: {
       config: 'Configuration',
-      variables: 'Variables'
+      variables: 'Variables',
+      bulk: 'Bulk'
     },
     connection: {
+      openCount: '{count} Runtime Manager(s) connecté(s) · API {version}',
+      failed: 'Échec',
+      autoConnectShort: 'Au démarrage',
+      removeRemote: 'Retirer ce PC distant',
+      addRemote: 'Ajouter un PC distant',
+      instanceCount: 'Instances',
       title: 'API Simulation Runtime',
       connected: 'Connecté · API {version}',
       loading: "Chargement de l'API…",
@@ -45,6 +52,8 @@ export default {
       UnknownState: 'Inconnu'
     },
     instances: {
+      remotePc: 'PC distant',
+      pc: 'PC',
       title: 'Instances ({count})',
       notConnected: "Connectez-vous à l'API pour lister les automates virtuels.",
       cpu: 'CPU',
@@ -84,6 +93,12 @@ export default {
       unregister: 'Supprimer'
     },
     variables: {
+      loaded: '{count} variables dans la table',
+      loadedTruncated: '{count} variables dans la table (tableaux tronqués)',
+      views: {
+        list: 'Liste',
+        tree: 'Arborescence'
+      },
       title: 'Variables de {name}',
       titleNone: 'Variables',
       noInstance: 'Choisissez une instance sous tension pour lire ses variables.',
@@ -101,6 +116,153 @@ export default {
       location: 'Emplacement',
       truncated: '{count} premières variables sur {total} : affinez le filtre.',
       empty: "Aucune variable : chargez un programme depuis TIA Portal dans l'instance."
+    },
+    bulk: {
+      sources: {
+        regex: 'Expression régulière',
+        csv: 'Fichier CSV'
+      },
+      csv: {
+        import: 'Importer un CSV…',
+        importTitle: 'Valeurs à écrire (CSV)',
+        export: 'Exporter en CSV ({count})',
+        exportTitle: 'Exporter les variables (CSV)',
+        exported: '{count} variables exportées dans {path}',
+        summary: '{rows} lignes · {known} à écrire · {unknown} inconnues',
+        replace: 'Importer un autre CSV…',
+        clear: 'Retirer le fichier',
+        operation: 'Chaque variable du fichier reçoit la valeur indiquée sur sa ligne.',
+        exportShort: 'Exporter en CSV',
+        none: 'Importez un fichier CSV pour afficher les valeurs à écrire.',
+        empty: 'Le fichier ne contient aucune ligne.',
+        hint: 'Une ligne par variable : nom puis valeur (séparateur ; , ou tabulation). Avec un en-tête, les colonnes Name / Nom et Value / Valeur sont utilisées : un fichier exporté peut être modifié puis réimporté.',
+        missingValue: 'Valeur manquante',
+        unknownTag: 'Variable absente de la table'
+      },
+      title: 'Modifications groupées · {name}',
+      titleNone: 'Modifications groupées',
+      pattern: 'Expression régulière (nom des variables)',
+      allTypes: 'Tous les types',
+      caseSensitive: 'Respecter la casse',
+      noPattern: 'Saisissez une expression régulière pour sélectionner des variables',
+      matchCount: '{count} variables',
+      clear: "Effacer l'expression",
+      steps: {
+        select: 'Variables',
+        operation: 'Opération',
+        preview: 'Aperçu'
+      },
+      operation: 'Opération',
+      operations: {
+        set: 'Écrire une valeur',
+        toggle: 'Inverser (booléens)',
+        add: 'Ajouter (numériques)'
+      },
+      delta: 'Valeur à ajouter',
+      valuePlaceholder: 'Valeur, ex. 0, true, $1',
+      deltaPlaceholder: 'Valeur à ajouter, ex. 1, -10, 0.5',
+      ready:
+        '{count} variables de {instance} seront modifiées. Les valeurs actuelles sont lues avant l’écriture : la modification peut être annulée.',
+      armed: 'Cliquez de nouveau pour écrire {count} variables dans {instance} (Échap pour renoncer).',
+      nothing: 'Aucune variable à modifier.',
+      needsDelta: 'Saisissez un nombre à ajouter.',
+      cancel: 'Renoncer',
+      apply: 'Appliquer ({count})',
+      confirm: 'Confirmer ({count}) ?',
+      hints: {
+        set: "La valeur peut reprendre les groupes capturés par l'expression : $1 à $99, $<nom> (groupe nommé), $& (correspondance entière), $$ (signe $). Les variables d'un type incompatible avec la valeur sont signalées en erreur.",
+        toggle: 'Chaque variable booléenne prend la valeur inverse de sa valeur actuelle ; les autres sont ignorées.',
+        add: 'La valeur (négative pour soustraire) est ajoutée à la valeur actuelle des variables numériques ; les entiers sont arrondis, les booléens et les chaînes ignorés.'
+      },
+      read: 'Lire les valeurs',
+      watch: 'Surveiller les {count} variables',
+      unwatch: 'Ne plus surveiller les {count} variables',
+      watchShort: 'Surveiller',
+      unwatchShort: 'Ne plus surveiller ({count})',
+      filter: "Filtrer l'aperçu",
+      filters: {
+        all: 'Toutes',
+        change: 'À modifier',
+        unchanged: 'Inchangées',
+        skipped: 'Ignorées',
+        written: 'Écrites',
+        error: 'Erreurs'
+      },
+      current: 'Valeur actuelle',
+      next: 'Nouvelle valeur',
+      status: 'Résultat',
+      skipped: 'Ignorée (type)',
+      written: 'Écrite',
+      unchanged: 'Inchangée',
+      inverted: 'inversée',
+      empty: "Aucune variable ne correspond à l'expression.",
+      loadFirst: "Lisez la table des variables de l'instance pour sélectionner des variables.",
+      shown: '{count} sur {total} affichées',
+      more: 'Afficher {count} de plus'
+    },
+    tree: {
+      more: 'Afficher plus ({count} restants)',
+      array: 'tableau · {count} éléments',
+      count: '{count} variables',
+      pick: 'Choisir',
+      pickHint: "Sélectionner ce nœud dans l'expression régulière"
+    },
+    regex: {
+      help: 'Aide',
+      toggle: "Aide à l'écriture de l'expression",
+      modes: {
+        cheatsheet: 'Aide-mémoire',
+        wildcards: 'Jokers',
+        browse: 'Parcourir'
+      },
+      syntax: 'Syntaxe (cliquer pour ajouter)',
+      examples: 'Exemples (cliquer pour utiliser)',
+      insert: "Ajouter à la fin de l'expression",
+      use: 'Utiliser',
+      tokens: {
+        start: 'début du nom',
+        end: 'fin du nom',
+        any: "n'importe quel caractère",
+        dot: 'un point (séparateur de membres)',
+        anything: "n'importe quel texte",
+        digits: 'un nombre',
+        range: 'un chiffre de 0 à 9',
+        group: 'groupe capturé, repris par $1, $2…',
+        named: 'groupe nommé, repris par $<n>',
+        or: "l'un ou l'autre",
+        index: "indice d'un tableau, ex. [3]",
+        not: 'sauf si suivi de…'
+      },
+      samples: {
+        motors: 'Vitesse de chaque moteur (numéro en $1)',
+        startStop: 'Tous les membres Start et Stop',
+        block: 'Toutes les variables du bloc DB_Valves',
+        elements: 'Les éléments de tableaux',
+        except: 'Tout sauf les variables de réserve (Spare)'
+      },
+      cheatsheetHint:
+        "Sans ^ ni $, l'expression peut correspondre à n'importe quelle partie du nom. Échappez . [ ] ( ) avec \\ pour les chercher tels quels.",
+      wildcard: 'Motif à jokers',
+      wildcardHint: "* remplace n'importe quel texte, ? un caractère ; chacun devient un groupe ($1, $2…).",
+      converted: 'Expression :',
+      generalize: 'Remplacer les nombres par (\\d+) (toutes les occurrences sœurs)',
+      browseHint:
+        "« Choisir » sur un bloc, une structure ou un tableau sélectionne tout ce qu'il contient ; sur une variable, la variable seule (ou ses sœurs numérotées).",
+      browseEmpty: "Lisez d'abord la table des variables."
+    },
+    presets: {
+      choose: 'Préréglages…',
+      none: 'Aucun préréglage',
+      name: 'Nom du préréglage',
+      save: 'Enregistrer',
+      saveHint: "Enregistre l'expression, le type, l'opération et la valeur (remplace un préréglage du même nom)",
+      delete: 'Supprimer le préréglage'
+    },
+    undo: {
+      last: 'Dernière modification : {operation} sur {count} variables de {instance} à {time}',
+      action: 'Annuler',
+      confirm: 'Confirmer l’annulation ?',
+      done: '{count} variables ont repris leur valeur précédente.'
     },
     watches: {
       pollEvery: 'Lire toutes les',
@@ -137,6 +299,7 @@ export default {
       ConnectionError: 'pas de Runtime Manager joignable à cette adresse et ce port'
     },
     errors: {
+      nothingToUndo: 'Aucune modification groupée à annuler',
       windowsOnly: "S7-PLCSIM Advanced n'est disponible que sous Windows",
       apiNotFound:
         'API Simulation Runtime introuvable dans {path} : installez S7-PLCSIM Advanced, ou indiquez le dossier qui contient ses DLL (Siemens.Simatic.Simulation.Runtime.Api.x64.dll)',
@@ -163,7 +326,10 @@ export default {
       emptyTag: 'Indiquez le nom de la variable',
       areaOnly: '{address} : seules les entrées (I), sorties (Q) et mémentos (M) sont accessibles par adresse',
       minPoll: 'Intervalle minimal : 100 ms',
-      unknownWatch: 'Variable surveillée inconnue'
+      unknownWatch: 'Variable surveillée inconnue',
+      invalidRegex: 'Expression régulière invalide : {message}',
+      boolOnly: 'Seules les variables booléennes peuvent être inversées',
+      numericOnly: 'Seules les variables numériques peuvent être incrémentées'
     }
   }
 }

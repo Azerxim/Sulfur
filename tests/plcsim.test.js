@@ -6,6 +6,19 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { PlcsimBridge } from '@modules/plcsim/main/bridge'
 import { PlcsimManager, detectApiPath, resolveApiPath, resolveRemote } from '@modules/plcsim/main/manager'
 import { createPointsApi } from '@modules/plcsim/main/points'
+import {
+  bulkItems,
+  compileRegex,
+  expandTemplate,
+  highlightMatch,
+  matchTags,
+  regexFromName,
+  regexFromNode,
+  wildcardToRegex
+} from '@modules/plcsim/shared/bulk'
+import { connectionId, connectionLabel, instanceRef, normalizeTargets } from '@modules/plcsim/shared/connections'
+import { csvAssignments, detectDelimiter, formatCsv, parseCsv, tagsCsv } from '@modules/plcsim/shared/csv'
+import { buildTree, expandTags, splitName } from '@modules/plcsim/shared/tags'
 import { API_DLL } from '@modules/plcsim/shared/constants'
 import { errorOf, sleep, tempDir } from './helpers'
 
@@ -168,6 +181,7 @@ function fakeRuntime() {
     instances: [{ id: 3, name: 'PLC_1', cpuType: 'CPU1516', state: 'Run', ip: ['192.168.0.1'] }],
     areas: { I: new Array(16).fill(0), Q: new Array(16).fill(0), M: new Array(64).fill(0) },
     tags: { 'Motor.Speed': 12.5, 'Motor.On': true },
+    tagEntries: [{ name: 'Motor.Speed', area: 'DataBlock', dataType: 'Real', primitive: 'Float', offset: 0, bit: 0 }],
     calls: []
   }
   const handler = (method, params) => {
@@ -182,7 +196,10 @@ function fakeRuntime() {
         state.instances.find((i) => i.id === params.id).state = 'Stop'
         return 'OK'
       case 'tags':
-        return [{ name: 'Motor.Speed', area: 'DataBlock', dataType: 'Real', primitive: 'Float', offset: 0, bit: 0 }]
+        return state.tagEntries
+      case 'powerOff':
+        state.instances.find((i) => i.id === params.id).state = 'Off'
+        return null
       case 'read':
         return params.items.map((item) =>
           item.kind === 'area'
@@ -194,6 +211,12 @@ function fakeRuntime() {
       case 'write':
         state.tags[params.name] = params.value
         return null
+      case 'writeMany':
+        return params.items.map((item) => {
+          if (!(item.name in state.tags)) return { error: 'Error Code: -4, DoesNotExist', code: 'DoesNotExist' }
+          state.tags[item.name] = item.value
+          return { ok: true }
+        })
       case 'writeArea':
         params.bytes.forEach((b, i) => (state.areas[params.area][params.offset + i] = b))
         return null
@@ -300,7 +323,9 @@ describe('Gestionnaire PLCSim Advanced', () => {
     const { runtime, events } = await connected()
     manager.addWatch({ instance: 'PLC_1', kind: 'address', address: 'MD4', dataType: 'Real', label: 'Débit' })
     manager.addWatch({ instance: 'PLC_1', kind: 'address', address: 'I0.3', dataType: 'Bool' })
-    const [tag] = await manager.tags('PLC_1')
+    const {
+      tags: [tag]
+    } = await manager.tags('PLC_1')
     expect(tag.type).toBe('Float')
     manager.addWatch({ instance: 'PLC_1', kind: 'tag', name: tag.name, type: tag.type, dataType: tag.dataType })
     manager.addWatch({ instance: 'PLC_1', kind: 'tag', name: 'Missing', type: 'Bool' })
@@ -349,6 +374,397 @@ describe('Gestionnaire PLCSim Advanced', () => {
   })
 })
 
+describe('Modifications groupées', () => {
+  const tags = [
+    { name: 'Motor_1.Speed', dataType: 'Real', type: 'Float' },
+    { name: 'Motor_2.Speed', dataType: 'Int', type: 'Int16' },
+    { name: 'Motor_1.On', dataType: 'Bool', type: 'Bool' },
+    { name: 'Valve.Name', dataType: 'String', type: 'String' }
+  ]
+
+  it('sélectionne les variables par expression régulière et reprend les groupes capturés', async () => {
+    expect(compileRegex('  ')).toBeNull()
+    expect(await errorOf(() => compileRegex('Motor_('))).toMatch(/Invalid regular expression/)
+    const regex = compileRegex('^motor_(?<n>\\d+)\\.speed$')
+    expect(matchTags(tags, regex).map((tag) => tag.name)).toEqual(['Motor_1.Speed', 'Motor_2.Speed'])
+    expect(matchTags(tags, compileRegex('^motor_', { caseSensitive: true }))).toEqual([])
+    expect(matchTags(tags, compileRegex('Motor'), { dataType: 'Bool' }).map((tag) => tag.name)).toEqual(['Motor_1.On'])
+
+    const match = 'Motor_12.Speed'.match(regex)
+    expect(expandTemplate('$1$<n>0 $& $$ $9', match)).toBe('12120 Motor_12.Speed $ $9')
+    expect(bulkItems(tags, compileRegex('Motor_(\\d)'), 'set', '$10')).toEqual([
+      { name: 'Motor_1.Speed', type: 'Float', value: '10' },
+      { name: 'Motor_2.Speed', type: 'Int16', value: '20' },
+      { name: 'Motor_1.On', type: 'Bool', value: '10' },
+      { name: 'Valve.Name', type: 'String', value: '$10' }
+    ])
+    expect(bulkItems(tags, compileRegex('.'), 'toggle', 'x').map((i) => i.name)).toEqual(['Motor_1.On'])
+    expect(bulkItems(tags, compileRegex('.'), 'add', '5').map((i) => [i.name, i.value])).toEqual([
+      ['Motor_1.Speed', '5'],
+      ['Motor_2.Speed', '5']
+    ])
+  })
+
+  describe('gestionnaire', () => {
+    let manager
+    let dir
+
+    afterEach(async () => {
+      await manager?.disconnect()
+      if (dir) fs.rmSync(dir, { recursive: true, force: true })
+      manager = null
+      dir = null
+    })
+
+    async function connected() {
+      ;({ dir } = await tempDir('plcsim'))
+      fs.writeFileSync(path.join(dir, API_DLL.x64), '')
+      const runtime = fakeRuntime()
+      Object.assign(runtime.state.tags, { 'Motor_2.Speed': 7, 'Motor_3.Speed': 1 })
+      manager = new PlcsimManager({
+        dataDir: dir,
+        scriptSource: '',
+        platform: 'win32',
+        createBridge: (o) => new PlcsimBridge({ ...o, spawn: fakeSpawn(runtime.handler) })
+      })
+      await manager.connect({ apiPath: dir })
+      return runtime
+    }
+
+    it('écrit, inverse et incrémente plusieurs variables en une requête', async () => {
+      const runtime = await connected()
+      const set = await manager.bulkWrite('PLC_1', {
+        operation: 'set',
+        items: [
+          { name: 'Motor_2.Speed', type: 'Int16', value: '41.6' },
+          { name: 'Motor_3.Speed', type: 'Int16', value: 'abc' },
+          { name: 'Missing', type: 'Bool', value: 'true' }
+        ]
+      })
+      expect(set[0]).toEqual({ name: 'Motor_2.Speed', value: 42, error: null })
+      expect(set[1].error).toMatch(/abc/)
+      expect(set[2].error).toMatch(/does not exist/)
+      expect(runtime.state.calls.filter((c) => c.method === 'writeMany')).toHaveLength(1)
+      expect(runtime.state.tags['Motor_2.Speed']).toBe(42)
+
+      const add = await manager.bulkWrite('PLC_1', {
+        operation: 'add',
+        items: [
+          { name: 'Motor_2.Speed', type: 'Int16', value: '-2' },
+          { name: 'Motor.Speed', type: 'Float', value: '-2' },
+          { name: 'Motor.On', type: 'Bool', value: '1' }
+        ]
+      })
+      expect(add.map((r) => r.value)).toEqual([40, 10.5, null])
+      expect(add[2].error).toMatch(/numeric/)
+
+      const toggle = await manager.bulkWrite('PLC_1', {
+        operation: 'toggle',
+        items: [
+          { name: 'Motor.On', type: 'Bool' },
+          { name: 'Missing', type: 'Bool' }
+        ]
+      })
+      expect(toggle[0].value).toBe(false)
+      expect(toggle[1].error).toMatch(/does not exist/)
+      expect(runtime.state.tags['Motor.On']).toBe(false)
+
+      expect(await manager.bulkRead('PLC_1', [{ name: 'Motor_2.Speed', type: 'Int16' }])).toEqual([
+        { name: 'Motor_2.Speed', value: 40, error: null }
+      ])
+      expect(await errorOf(manager.bulkWrite('PLC_1', { operation: 'scale', items: [] }))).toMatch(/scale/)
+
+      // La dernière modification (inversion de Motor.On) est annulée.
+      expect(manager.status().bulkUndo).toMatchObject({ instance: 'PLC_1', operation: 'toggle', count: 1 })
+      const undone = await manager.bulkUndo()
+      expect(undone).toEqual([{ name: 'Motor.On', value: true, error: null }])
+      expect(runtime.state.tags['Motor.On']).toBe(true)
+      expect(manager.status().bulkUndo).toBeNull()
+      expect(await errorOf(manager.bulkUndo())).toMatch(/undo/)
+
+      await manager.bulkWrite('PLC_1', {
+        operation: 'set',
+        items: [
+          { name: 'Motor_2.Speed', type: 'Int16', value: '5' },
+          { name: 'Motor_3.Speed', type: 'Int16', value: '6' }
+        ]
+      })
+      await manager.bulkUndo()
+      expect([runtime.state.tags['Motor_2.Speed'], runtime.state.tags['Motor_3.Speed']]).toEqual([40, 1])
+      expect(await errorOf(manager.bulkWrite('PLC_9', { items: [] }))).toMatch(/PLC_9/)
+    })
+
+    it('ajoute et retire des surveillances en une fois, sans doublon', async () => {
+      await connected()
+      const items = ['Motor_2.Speed', 'Motor_3.Speed'].map((name) => ({
+        instance: 'PLC_1',
+        kind: 'tag',
+        name,
+        type: 'Int16'
+      }))
+      manager.addWatches(items)
+      manager.addWatches(items)
+      expect(manager.status().watches.map((w) => w.name)).toEqual(['Motor_2.Speed', 'Motor_3.Speed'])
+      expect(await errorOf(() => manager.addWatches([...items, { instance: 'PLC_1', kind: 'tag' }]))).toMatch(/name/)
+      expect(manager.watches.size).toBe(2)
+      manager.removeWatches(manager.status().watches.map((w) => w.id))
+      expect(manager.watches.size).toBe(0)
+    })
+  })
+})
+
+describe('Connexions multiples', () => {
+  it('identifie les connexions et les instances, et reprend les anciens réglages', () => {
+    expect(connectionId({ mode: 'local', host: 'x' })).toBe('local')
+    expect(connectionId({ mode: 'remote', host: ' PC-Atelier ', port: '50000' })).toBe('remote:pc-atelier:50000')
+    expect(connectionLabel({ mode: 'remote', host: 'pc', port: 50000 })).toBe('pc')
+    expect(connectionLabel({ mode: 'remote', host: 'pc', port: 50001 })).toBe('pc:50001')
+    expect(instanceRef({ mode: 'local' }, 'PLC_1')).toBe('PLC_1')
+    expect(instanceRef({ mode: 'remote', host: '10.0.0.5', port: 50001 }, 'PLC_1')).toBe('10.0.0.5:50001/PLC_1')
+
+    expect(normalizeTargets({ mode: 'remote', remoteHost: 'pc', remotePort: 50002, autoConnect: true })).toEqual([
+      { key: 'local', mode: 'local', host: '', port: 50000, autoConnect: false },
+      { key: 'remote-0', mode: 'remote', host: 'pc', port: 50002, autoConnect: true }
+    ])
+    expect(normalizeTargets({ autoConnect: true })).toEqual([
+      { key: 'local', mode: 'local', host: '', port: 50000, autoConnect: true }
+    ])
+    // La cible locale est toujours présente et en premier.
+    const targets = normalizeTargets({ targets: [{ key: 'a', mode: 'remote', host: 'h' }] })
+    expect(targets.map((x) => x.key)).toEqual(['local', 'a'])
+  })
+
+  describe('gestionnaire', () => {
+    let manager
+    let dir
+
+    afterEach(async () => {
+      await manager?.disconnect()
+      if (dir) fs.rmSync(dir, { recursive: true, force: true })
+      manager = null
+      dir = null
+    })
+
+    async function connectedToAll() {
+      ;({ dir } = await tempDir('plcsim'))
+      fs.writeFileSync(path.join(dir, API_DLL.x64), '')
+      const runtimes = { local: fakeRuntime(), '10.0.0.5': fakeRuntime(), '10.0.0.6': fakeRuntime() }
+      runtimes['10.0.0.5'].state.tags['Motor.Speed'] = 99
+      runtimes['10.0.0.6'].state.instances = [{ id: 1, name: 'Line', cpuType: 'CPU1518', state: 'Run', ip: [] }]
+      manager = new PlcsimManager({
+        dataDir: dir,
+        scriptSource: '',
+        platform: 'win32',
+        createBridge: (o) => new PlcsimBridge({ ...o, spawn: fakeSpawn(runtimes[o.remote?.ip ?? 'local'].handler) })
+      })
+      await manager.connect({ apiPath: dir })
+      await manager.connect({ apiPath: dir, mode: 'remote', remoteHost: '10.0.0.5', remotePort: 50000 })
+      await manager.connect({ apiPath: dir, mode: 'remote', remoteHost: '10.0.0.6', remotePort: 50001 })
+      return runtimes
+    }
+
+    it('pilote ensemble les instances de ce PC et de plusieurs PC distants', async () => {
+      const runtimes = await connectedToAll()
+      const status = manager.status()
+      expect(status.connections.map((c) => [c.id, c.connected])).toEqual([
+        ['local', true],
+        ['remote:10.0.0.5:50000', true],
+        ['remote:10.0.0.6:50001', true]
+      ])
+      expect(status.instances.map((i) => i.ref)).toEqual(['PLC_1', '10.0.0.5/PLC_1', '10.0.0.6:50001/Line'])
+      // Un nom seul désigne l'instance de ce PC, ou l'instance unique qui le porte.
+      expect(manager.findInstance('PLC_1').connection).toBe('local')
+      expect(manager.findInstance('Line').ref).toBe('10.0.0.6:50001/Line')
+
+      await manager.operate('10.0.0.5/PLC_1', 'stop')
+      expect(runtimes['10.0.0.5'].state.calls.some((c) => c.method === 'stop')).toBe(true)
+      expect(runtimes.local.state.calls.some((c) => c.method === 'stop')).toBe(false)
+
+      manager.addWatch({ instance: 'PLC_1', kind: 'tag', name: 'Motor.Speed', type: 'Float' })
+      manager.addWatch({ instance: '10.0.0.5/PLC_1', kind: 'tag', name: 'Motor.Speed', type: 'Float' })
+      const [local, remote] = manager.status().watches
+      await sleep(20)
+      await manager.poll()
+      expect(manager.last.get(local.id).value).toBe(12.5)
+      expect(manager.last.get(remote.id).value).toBe(99)
+
+      await manager.createInstance({ name: 'New', connection: 'remote:10.0.0.6:50001' })
+      expect(runtimes['10.0.0.6'].state.calls.find((c) => c.method === 'create').params.name).toBe('New')
+      expect(await errorOf(manager.createInstance({ name: 'Line', connection: 'remote:10.0.0.6:50001' }))).toMatch(
+        /already exists/
+      )
+
+      // Perte d'un PC distant : les autres connexions restent ouvertes.
+      manager.connections.get('remote:10.0.0.5:50000').bridge.child.emit('exit', 3)
+      await sleep(10)
+      const after = manager.status()
+      expect(after.connected).toBe(true)
+      expect(after.connections.find((c) => c.id === 'remote:10.0.0.5:50000')).toMatchObject({ connected: false })
+      expect(after.instances.map((i) => i.ref)).not.toContain('10.0.0.5/PLC_1')
+      await manager.poll()
+      expect(manager.last.get(remote.id).error).toMatch(/10\.0\.0\.5\/PLC_1/)
+
+      await manager.disconnect('local')
+      expect(manager.status().connections.map((c) => c.id)).toEqual(['remote:10.0.0.5:50000', 'remote:10.0.0.6:50001'])
+      expect(manager.status().connected).toBe(true)
+    })
+  })
+})
+
+describe('Table des variables : structures et tableaux', () => {
+  const entries = [
+    { name: 'DB.Speed', dataType: 'Real', primitive: 'Float' },
+    { name: 'DB.Tab', dataType: 'Int', primitive: 'Int16', dimensions: [{ start: 1, count: 3 }] },
+    { name: 'DB.Grid', dataType: 'Bool', primitive: 'Bool', dimensions: { start: 0, count: 2 } },
+    { name: 'DB.Motors', dataType: 'Struct', primitive: 'Struct', dimensions: [{ start: 0, count: 2 }] },
+    { name: 'DB.Motors.On', dataType: 'Bool', primitive: 'Bool' },
+    { name: 'DB.Motors.Axes', dataType: 'Struct', primitive: 'Struct', dimensions: [{ start: 0, count: 2 }] },
+    { name: 'DB.Motors.Axes.Pos', dataType: 'LReal', primitive: 'Double' },
+    { name: 'DB.Name', dataType: 'String', primitive: 'Struct' },
+    { name: 'DB.Opaque', dataType: 'Struct', primitive: 'Struct' }
+  ]
+
+  it('développe les tableaux, y compris les membres des tableaux de structures', () => {
+    const { tags, truncated } = expandTags(entries)
+    expect(truncated).toBe(false)
+    expect(tags.map((tag) => tag.name)).toEqual([
+      'DB.Speed',
+      'DB.Tab[1]',
+      'DB.Tab[2]',
+      'DB.Tab[3]',
+      'DB.Grid[0]',
+      'DB.Grid[1]',
+      'DB.Motors[0].On',
+      'DB.Motors[1].On',
+      'DB.Motors[0].Axes[0].Pos',
+      'DB.Motors[0].Axes[1].Pos',
+      'DB.Motors[1].Axes[0].Pos',
+      'DB.Motors[1].Axes[1].Pos',
+      'DB.Name'
+    ])
+    expect(tags[0]).not.toHaveProperty('dimensions')
+    expect(expandTags(entries, { maxArray: 2 }).truncated).toBe(true)
+    expect(expandTags(entries, { maxTags: 3 }).tags).toHaveLength(3)
+    // Membres déjà indicés par l'API : laissés tels quels.
+    expect(expandTags([{ name: 'DB.Motors[0].On', dataType: 'Bool', primitive: 'Bool' }]).tags[0].name).toBe(
+      'DB.Motors[0].On'
+    )
+  })
+
+  it('construit l’arborescence des blocs, structures et tableaux', () => {
+    expect(splitName('"DB 1".Tab[3,1].x')).toEqual(['"DB 1"', 'Tab', '[3,1]', 'x'])
+    const root = buildTree(expandTags(entries).tags)
+    expect(root.count).toBe(13)
+    const [db] = root.children
+    expect(db.label).toBe('DB')
+    const motors = db.children.find((c) => c.label === 'Motors')
+    expect(motors).toMatchObject({ path: 'DB.Motors', isArray: true, count: 6 })
+    const axis = motors.children[1].children.find((c) => c.label === 'Axes').children[0]
+    expect(axis.path).toBe('DB.Motors[1].Axes[0]')
+    expect(axis.children[0]).toMatchObject({ path: 'DB.Motors[1].Axes[0].Pos', tag: { dataType: 'LReal' } })
+  })
+
+  describe('gestionnaire', () => {
+    let manager
+    let dir
+
+    afterEach(async () => {
+      await manager?.disconnect()
+      if (dir) fs.rmSync(dir, { recursive: true, force: true })
+      manager = null
+      dir = null
+    })
+
+    it('garde la table lue pour les autres onglets et l’oublie à la mise hors tension', async () => {
+      ;({ dir } = await tempDir('plcsim'))
+      fs.writeFileSync(path.join(dir, API_DLL.x64), '')
+      const runtime = fakeRuntime()
+      runtime.state.tagEntries = entries
+      manager = new PlcsimManager({
+        dataDir: dir,
+        scriptSource: '',
+        platform: 'win32',
+        createBridge: (o) => new PlcsimBridge({ ...o, spawn: fakeSpawn(runtime.handler) })
+      })
+      await manager.connect({ apiPath: dir })
+      expect(await manager.tags('PLC_1', { cachedOnly: true })).toBeNull()
+      const table = await manager.tags('PLC_1', { hmiOnly: false })
+      expect(table).toMatchObject({ instance: 'PLC_1', hmiOnly: false, truncated: false })
+      expect(table.tags.find((tag) => tag.name === 'DB.Motors[1].Axes[0].Pos').type).toBe('Double')
+      expect(table.tags.find((tag) => tag.name === 'DB.Name').type).toBe('String')
+      expect(await manager.tags('PLC_1', { cachedOnly: true })).toBe(table)
+      expect(runtime.state.calls.filter((c) => c.method === 'tags')).toHaveLength(1)
+      await manager.operate('PLC_1', 'powerOff')
+      expect(await manager.tags('PLC_1', { cachedOnly: true })).toBeNull()
+    })
+  })
+})
+
+describe('Fichiers CSV', () => {
+  it('lit les séparateurs, guillemets et en-têtes', () => {
+    expect(detectDelimiter('a,b;c;d\n')).toBe(';')
+    expect(detectDelimiter('"a;b",c\n')).toBe(',')
+    expect(detectDelimiter('a\tb\n')).toBe('\t')
+    expect(parseCsv('﻿Name;Value\r\n"Tab[0]";"dit ""oui"""\r\n\r\nx;"a;b\nc"')).toEqual([
+      ['Name', 'Value'],
+      ['Tab[0]', 'dit "oui"'],
+      ['x', 'a;b\nc']
+    ])
+    expect(csvAssignments('Nom;Type;Valeur\nMotor.On;Bool;true\n;;\nMotor.Speed;Real;\n')).toEqual({
+      rows: [
+        { line: 2, name: 'Motor.On', value: 'true' },
+        { line: 4, name: 'Motor.Speed', value: '' }
+      ],
+      errors: []
+    })
+    expect(csvAssignments('Motor.On,1\nSeul\n')).toEqual({
+      rows: [{ line: 1, name: 'Motor.On', value: '1' }],
+      errors: [{ line: 2, name: 'Seul', message: 'missingValue' }]
+    })
+  })
+
+  it('exporte les variables dans un fichier réimportable', () => {
+    const tags = [
+      { name: 'A;1', dataType: 'String' },
+      { name: 'B', dataType: 'Bool' },
+      { name: 'C', dataType: 'Int' }
+    ]
+    const text = tagsCsv(tags, { 'A;1': { value: 'x' }, B: { value: false }, C: { error: 'DoesNotExist' } })
+    expect(text).toBe('Name;DataType;Value\r\n"A;1";String;x\r\nB;Bool;false\r\nC;Int;\r\n')
+    expect(csvAssignments(text).rows.map((r) => [r.name, r.value])).toEqual([
+      ['A;1', 'x'],
+      ['B', 'false'],
+      ['C', '']
+    ])
+    expect(formatCsv([['a', 'b"c']], ',')).toBe('a,"b""c"\r\n')
+  })
+})
+
+describe('Aide à l’écriture des expressions', () => {
+  it('convertit les jokers, les noms et les nœuds en expressions', () => {
+    expect(wildcardToRegex('Motor_*.Speed?')).toBe('^Motor_(.*)\\.Speed(.)$')
+    expect(compileRegex(wildcardToRegex('Motor_*.Speed')).test('Motor_12.Speed')).toBe(true)
+    expect(regexFromName('DB.Tab[3].x')).toBe('^DB\\.Tab\\[3\\]\\.x$')
+    expect(regexFromName('Motor_12.Axis[3]', { generalizeDigits: true })).toBe('^Motor_(\\d+)\\.Axis\\[(\\d+)\\]$')
+    const node = { path: 'DB.Motors[1]', tag: null }
+    const regex = compileRegex(regexFromNode(node))
+    expect(
+      ['DB.Motors[1].On', 'DB.Motors[1].Axes[0].Pos', 'DB.Motors[10].On', 'DB.Motors[1]'].map((n) => regex.test(n))
+    ).toEqual([true, true, false, false])
+    expect(regexFromNode({ path: 'DB.Speed', tag: {} })).toBe('^DB\\.Speed$')
+    expect(highlightMatch('DB.Motor_12.Speed', compileRegex('Motor_(?<n>\\d+)'))).toEqual({
+      before: 'DB.',
+      match: 'Motor_12',
+      after: '.Speed',
+      groups: [
+        ['$1', '12'],
+        ['$<n>', '12']
+      ]
+    })
+    expect(highlightMatch('x', compileRegex('y'))).toBeNull()
+  })
+})
+
 // Essai réel (Windows, S7-PLCSIM Advanced installé) : SULFUR_PLCSIM_LIVE=1 npm test
 describe.skipIf(process.platform !== 'win32' || !process.env.SULFUR_PLCSIM_LIVE)('API réelle', () => {
   it('crée une instance, lit et écrit sa mémoire, puis la supprime', async () => {
@@ -373,7 +789,7 @@ describe.skipIf(process.platform !== 'win32' || !process.env.SULFUR_PLCSIM_LIVE)
       expect(live.last.get(md10.id).value).toBe(21.5)
       expect(live.last.get(i12.id).value).toBe(true)
       expect(await errorOf(live.operate(name, 'run'))).toMatch(/TIA Portal/)
-      expect(await live.tags(name)).toEqual([])
+      expect((await live.tags(name)).tags).toEqual([])
     } finally {
       await live.operate(name, 'powerOff').catch(() => {})
       await live.operate(name, 'unregister').catch(() => {})

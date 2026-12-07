@@ -191,24 +191,9 @@ function With-Tags($Inst, [scriptblock] $Block) {
   }
 }
 
-# Noms d'éléments d'un tableau : Tab[0], Tab[0,1]… (au plus $Max éléments).
-function Expand-Indices($Dimensions, [int] $Max) {
-  $names = @('')
-  foreach ($dim in $Dimensions) {
-    $next = New-Object System.Collections.Generic.List[string]
-    foreach ($prefix in $names) {
-      for ($i = 0; $i -lt $dim.Count; $i++) {
-        $index = $dim.StartIndex + $i
-        if ($prefix) { $next.Add("$prefix,$index") } else { $next.Add("$index") }
-        if ($next.Count -ge $Max) { break }
-      }
-      if ($next.Count -ge $Max) { break }
-    }
-    $names = $next
-  }
-  @($names | ForEach-Object { "[$_]" })
-}
-
+# Table des variables : entrées de l'API telles quelles (structures comprises, tableaux non
+# développés, avec leurs dimensions). Le process principal développe les tableaux et les membres des
+# tableaux de structures, et construit l'arborescence.
 function List-Tags($Id, [bool] $HmiOnly) {
   $inst = Get-Instance $Id
   Update-Tags $inst $HmiOnly
@@ -217,21 +202,21 @@ function List-Tags($Id, [bool] $HmiOnly) {
     $primitive = [string]$tag.PrimitiveDataType
     $dataType = [string]$tag.DataType
     $readable = $primitive -notin @('Struct', 'Unspecific') -or $dataType -in @('String', 'WString')
-    if (-not $readable) { continue }
-    $base = @{
+    if (-not $readable -and $primitive -ne 'Struct') { continue }
+    $dimensions = @()
+    if ($tag.Dimension) {
+      $dimensions = @($tag.Dimension | ForEach-Object { @{ start = [int]$_.StartIndex; count = [int]$_.Count } })
+    }
+    $tags.Add(@{
+      name = [string]$tag.Name
       area = [string]$tag.Area
       dataType = $dataType
       primitive = $primitive
       offset = [int]$tag.Offset
       bit = [int]$tag.Bit
-    }
-    if ($tag.Dimension -and $tag.Dimension.Count -gt 0) {
-      foreach ($suffix in (Expand-Indices $tag.Dimension 256)) {
-        $tags.Add(($base + @{ name = "$($tag.Name)$suffix" }))
-      }
-    } else {
-      $tags.Add(($base + @{ name = [string]$tag.Name }))
-    }
+      readable = $readable
+      dimensions = $dimensions
+    })
   }
   , $tags.ToArray()
 }
@@ -310,6 +295,20 @@ function Read-Items($Items) {
   })
 }
 
+# Écriture groupée de variables d'une instance : une erreur sur une variable n'empêche pas les autres.
+function Write-Items($Id, $Items) {
+  $inst = Get-Instance $Id
+  , @($Items | ForEach-Object {
+    $item = $_
+    try {
+      With-Tags $inst { Write-Tag $inst $item.name $item.type $item.value }
+      @{ ok = $true }
+    } catch {
+      Describe-Error $_
+    }
+  })
+}
+
 # --- Requêtes ------------------------------------------------------------------------------------
 
 $Handlers = @{
@@ -343,6 +342,7 @@ $Handlers = @{
     $inst = Get-Instance $p.id
     With-Tags $inst { Write-Tag $inst $p.name $p.type $p.value }
   }
+  writeMany = { param($p) $script:Result = Write-Items $p.id $p.items }
   writeArea = {
     param($p)
     $bytes = [byte[]]@($p.bytes | ForEach-Object { [byte]$_ })
