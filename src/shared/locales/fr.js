@@ -5,7 +5,8 @@ export default {
     groups: {
       tools: 'Outils',
       automation: 'Automatismes industriels',
-      it: 'Informatique et supervision'
+      it: 'Informatique et supervision',
+      mcp: 'MCP'
     },
     noModule: 'Aucun module chargé',
     moduleError: "Cette page n'a pas pu être affichée.",
@@ -98,7 +99,8 @@ export default {
     groups: {
       tools: 'Travaillent sur les points de données de tous les modules de protocole.',
       automation: 'Protocoles industriels et automates.',
-      it: 'Services réseau, messagerie et supervision.'
+      it: 'Services réseau, messagerie et supervision.',
+      mcp: 'Serveurs MCP simulés, client MCP et serveurs MCP installés sur la machine.'
     },
     stats: {
       active: 'Modules actifs',
@@ -144,12 +146,101 @@ export default {
     showInternal: 'Afficher les interfaces internes',
     internal: 'interne'
   },
+  'mcp-servers': {
+    name: 'Serveurs MCP',
+    description: 'Serveurs MCP installés sur la machine : lancement, arrêt et test de leurs outils'
+  },
+  mcpServers: {
+    add: 'Ajouter un serveur',
+    list: 'Serveurs installés ({count})',
+    empty: 'Aucun serveur. Ajoutez-en un, ou importez ceux déclarés dans vos clients IA.',
+    hint: 'Sulfur lance les serveurs stdio (et les serveurs HTTP à commande de lancement) et les arrête avec lui. Chaque serveur a sa page dans la section MCP.',
+    open: 'Ouvrir la page du serveur',
+    remove: 'Supprimer',
+    confirmRemove: 'Confirmer la suppression',
+    columns: {
+      server: 'Serveur',
+      target: 'Commande ou adresse',
+      tools: 'Outils',
+      actions: 'Actions'
+    },
+    transports: {
+      stdio: 'stdio (commande locale)',
+      http: 'HTTP Streamable'
+    },
+    states: {
+      running: 'En marche',
+      starting: 'Démarrage…',
+      stopped: 'Arrêté',
+      error: 'En erreur'
+    },
+    form: {
+      name: 'Nom',
+      transport: 'Transport',
+      timeout: "Délai d'attente (ms)",
+      url: 'Adresse du serveur',
+      token: 'Jeton (Bearer)',
+      noToken: 'Aucun',
+      launch: 'Lancer une commande avant de se connecter (le serveur est arrêté avec Sulfur)',
+      command: 'Commande (exécutable)',
+      cwd: 'Dossier de travail',
+      cwdDefault: 'Par défaut : celui de Sulfur',
+      args: 'Arguments (un par ligne)',
+      env: 'Variables d’environnement (NOM=valeur, une par ligne)',
+      commandHint:
+        'Chemin d’un exécutable (.exe), ou commande du PATH comme npx, uvx ou node. Les arguments sont passés tels quels, sans guillemets.',
+      autoStart: 'Démarrer au lancement de Sulfur',
+      save: 'Enregistrer',
+      add: 'Ajouter',
+      cancel: 'Annuler'
+    },
+    import: {
+      open: 'Importer',
+      title: 'Importer depuis les clients IA',
+      hint: 'Serveurs déclarés dans Claude Code, Claude Desktop, Cursor et VS Code sur cette machine. Leur configuration est copiée dans Sulfur ; les fichiers des clients ne sont pas modifiés.',
+      none: 'Aucun serveur MCP trouvé dans les clients IA de cette machine.',
+      already: 'déjà importé',
+      import: 'Importer ({count})',
+      search: 'Rechercher de nouveau'
+    },
+    server: {
+      missing: 'Ce serveur n’existe plus.',
+      restart: 'Redémarrer',
+      serverInfo: 'Serveur annoncé',
+      protocol: 'Protocole',
+      pid: 'Processus (PID)',
+      since: 'Démarré à',
+      config: 'Configuration',
+      restartToApply: 'Le serveur est en marche : redémarrez-le pour appliquer les modifications.',
+      removeWarning: 'Le serveur sera arrêté et sa configuration supprimée.',
+      log: 'Journal du serveur',
+      clearLog: 'Vider le journal',
+      emptyLog: 'Aucun événement. La sortie d’erreur du serveur s’affiche ici.'
+    },
+    log: {
+      starting: 'Démarrage : {target}',
+      started: 'Connecté à {server} · {tools} outil(s)',
+      stopped: 'Serveur arrêté',
+      exited: 'Le processus du serveur s’est arrêté (code {code})',
+      notification: 'Notification {method}'
+    },
+    errors: {
+      emptyName: 'Donnez un nom au serveur',
+      duplicateName: 'Un serveur s’appelle déjà « {name} »',
+      noCommand: 'Indiquez la commande qui lance le serveur',
+      invalidUrl: 'Adresse invalide : {url}',
+      unknown: 'Serveur MCP inconnu : {id}',
+      alreadyStarted: 'Le serveur est déjà démarré',
+      notStarted: "Le serveur n'est pas démarré"
+    }
+  },
   settings: {
     name: 'Paramètres',
     description: 'Langue, apparence, modules, configurations et mises à jour',
     tabs: {
       general: 'Général',
       modules: 'Modules',
+      aiControl: 'Pilotage IA',
       updates: 'Mises à jour'
     },
     preferences: 'Préférences',
@@ -265,6 +356,51 @@ export default {
       exportedKept: 'Le fichier contient aussi les configurations conservées des modules non installés : {modules}',
       kept: 'Configurations conservées pour les modules non installés, appliquées quand ils seront installés et chargés : {modules}',
       ignored: 'Sections ignorées (identifiant invalide ou réservé, contenu incorrect) : {modules}'
+    },
+    aiControl: {
+      title: 'Serveur MCP de pilotage',
+      running: 'En marche · {requests} requête(s) · {sessions} session(s)',
+      stopped: 'Arrêté',
+      enabled: 'Pilotage par une IA',
+      enabledHint:
+        'Serveur MCP (Model Context Protocol, HTTP Streamable) qui permet à une IA comme Claude de lire et d’écrire les points de données des modules actifs et d’y injecter des défauts. Relancé au démarrage de Sulfur.',
+      address: "Adresse d'écoute",
+      addressHint: 'Interface, port et chemin. Le serveur redémarre si vous les modifiez en marche.',
+      host: "Interface d'écoute",
+      port: 'Port (TCP)',
+      path: 'Chemin',
+      token: 'Jeton (Bearer)',
+      tokenHint: 'Exigé des clients s’il est défini. Indispensable si le serveur écoute au-delà de ce poste.',
+      noToken: 'Aucun : accès libre en local',
+      generateToken: 'Générer un jeton',
+      allowWrite: 'Écriture des points',
+      allowWriteHint: 'Outil write_point : l’IA peut modifier les valeurs des points modifiables.',
+      allowFaults: 'Injection de défauts',
+      allowFaultsHint:
+        'Outils inject_fault, list_faults et clear_faults : l’IA peut provoquer délais, coupures et erreurs dans les modules. Ils s’ajoutent à ceux du simulateur et sont retirés à l’arrêt du serveur.',
+      securityHint:
+        "Les requêtes d'une page web dont l'origine n'est pas locale sont refusées. Le jeton n'est pas inclus dans l'export des configurations.",
+      connectTitle: 'Connecter un client IA',
+      claudeCode: 'Claude Code',
+      jsonConfig: 'Autres clients (configuration JSON)',
+      connectHint:
+        'Activez le pilotage, puis ajoutez le serveur à votre client IA. Le jeton éventuel est inclus : ne partagez pas ces lignes.',
+      faultsTitle: 'Défauts injectés par l’IA ({count})',
+      fault: 'Défaut',
+      module: 'Module',
+      details: 'Réglages et points',
+      until: 'Fin',
+      untilCleared: 'jusqu’au retrait',
+      clearFault: 'Retirer ce défaut',
+      clearAll: 'Tout retirer',
+      noFault: 'Aucun défaut injecté.',
+      scopeTitle: 'Accès donné à l’IA',
+      faultTypes: 'Défauts possibles',
+      points: 'Points',
+      noModule: 'Aucun module actif ne publie de points.',
+      log: 'Journal',
+      clearLog: 'Vider le journal',
+      emptyLog: 'Aucun événement.'
     },
     updates: {
       title: 'Mises à jour',

@@ -201,6 +201,28 @@ Simpler protocols, quick to deliver, useful to supervise and integrate equipment
 - [X] **Siemens PLCSim Advanced**: drive virtual S7-1500 PLCs (create and start instances, read /
   write tags, points published for the simulator and trends). Windows only: PLCSim Advanced must be
   installed and the user gives the path to its DLLs (Simulation Runtime API) in the module settings.
+  - [X] Several Runtime Managers at once: this PC and any number of remote PCs, each with its own
+    connection at startup; instances named "PC/name"
+  - [X] Tag table shared by the tabs, tree of blocks, structures and arrays (arrays of structures
+    expanded)
+  - [X] Bulk tab: bulk changes to the tags selected by a regular expression (write with captured
+    groups, invert, increment), filterable preview, confirmation and undo of the last operation,
+    presets, CSV import / export, help writing expressions (cheat sheet, wildcards, picking in the
+    tree)
+  - [ ] Forcing: value written again on every read cycle so it stays fixed whatever the program does
+  - [ ] Access to data blocks by address (`DB1.DBW0`), in addition to the I, Q and M areas
+  - [ ] Synchronized / single-step mode: simulation time speed, pause, cycle by cycle
+  - [ ] Reads driven by the PLC's end-of-cycle events, faster and more consistent than periodic
+    reads
+  - [ ] Grouped monitoring, exported as CSV or as a TIA Portal watch table
+  - [ ] Save and restore an instance's state (memory, values) to return to a test starting point
+  - [ ] Automatic startup of a list of instances (power on, RUN, predefined IP addresses) when
+    Sulfur starts
+  - [ ] Actions on several instances at once (all to RUN or STOP)
+  - [ ] License status and CPU diagnostic buffer in the Instances card
+  - [ ] Automatic reconnection of the PowerShell bridge after an unexpected stop (increasing delay
+    between attempts)
+  - [ ] Reads split into batches for tables of several thousand tags
 - [ ] **Siemens S7 Enhanced** *(additional)*: S7CommPlus protocol of the S7-1200 / S7-1500 (firmware
   V4 and later): symbolic access to optimized data blocks (no PUT / GET to enable), browsing of the
   PLC tags, secure communication (TLS) of recent firmware; extends the Siemens S7 module (own page

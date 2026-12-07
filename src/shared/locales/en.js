@@ -5,7 +5,8 @@ export default {
     groups: {
       tools: 'Tools',
       automation: 'Industrial automation',
-      it: 'IT and supervision'
+      it: 'IT and supervision',
+      mcp: 'MCP'
     },
     noModule: 'No module loaded',
     moduleError: 'This page could not be displayed.',
@@ -96,7 +97,8 @@ export default {
     groups: {
       tools: 'Work on the data points of every protocol module.',
       automation: 'Industrial protocols and PLCs.',
-      it: 'Network services, messaging and supervision.'
+      it: 'Network services, messaging and supervision.',
+      mcp: 'Simulated MCP servers, MCP client and MCP servers installed on this computer.'
     },
     stats: {
       active: 'Active modules',
@@ -142,12 +144,101 @@ export default {
     showInternal: 'Show internal interfaces',
     internal: 'internal'
   },
+  'mcp-servers': {
+    name: 'MCP servers',
+    description: 'MCP servers installed on this computer: start, stop and test their tools'
+  },
+  mcpServers: {
+    add: 'Add a server',
+    list: 'Installed servers ({count})',
+    empty: 'No server. Add one, or import those declared in your AI clients.',
+    hint: 'Sulfur launches stdio servers (and HTTP servers with a launch command) and stops them when it quits. Each server has its own page in the MCP section.',
+    open: 'Open the server page',
+    remove: 'Remove',
+    confirmRemove: 'Confirm removal',
+    columns: {
+      server: 'Server',
+      target: 'Command or URL',
+      tools: 'Tools',
+      actions: 'Actions'
+    },
+    transports: {
+      stdio: 'stdio (local command)',
+      http: 'Streamable HTTP'
+    },
+    states: {
+      running: 'Running',
+      starting: 'Starting…',
+      stopped: 'Stopped',
+      error: 'Failed'
+    },
+    form: {
+      name: 'Name',
+      transport: 'Transport',
+      timeout: 'Timeout (ms)',
+      url: 'Server URL',
+      token: 'Token (Bearer)',
+      noToken: 'None',
+      launch: 'Run a command before connecting (the server is stopped with Sulfur)',
+      command: 'Command (executable)',
+      cwd: 'Working directory',
+      cwdDefault: "Default: Sulfur's",
+      args: 'Arguments (one per line)',
+      env: 'Environment variables (NAME=value, one per line)',
+      commandHint:
+        'Path of an executable (.exe), or a command on the PATH such as npx, uvx or node. Arguments are passed as is, without quotes.',
+      autoStart: 'Start when Sulfur starts',
+      save: 'Save',
+      add: 'Add',
+      cancel: 'Cancel'
+    },
+    import: {
+      open: 'Import',
+      title: 'Import from AI clients',
+      hint: 'Servers declared in Claude Code, Claude Desktop, Cursor and VS Code on this computer. Their configuration is copied into Sulfur; the clients’ files are not changed.',
+      none: 'No MCP server found in the AI clients of this computer.',
+      already: 'already imported',
+      import: 'Import ({count})',
+      search: 'Search again'
+    },
+    server: {
+      missing: 'This server no longer exists.',
+      restart: 'Restart',
+      serverInfo: 'Announced server',
+      protocol: 'Protocol',
+      pid: 'Process (PID)',
+      since: 'Started at',
+      config: 'Configuration',
+      restartToApply: 'The server is running: restart it to apply your changes.',
+      removeWarning: 'The server will be stopped and its configuration removed.',
+      log: 'Server log',
+      clearLog: 'Clear the log',
+      emptyLog: 'No events. The server’s error output is shown here.'
+    },
+    log: {
+      starting: 'Starting: {target}',
+      started: 'Connected to {server} · {tools} tool(s)',
+      stopped: 'Server stopped',
+      exited: 'The server process exited (code {code})',
+      notification: 'Notification {method}'
+    },
+    errors: {
+      emptyName: 'Give the server a name',
+      duplicateName: 'A server is already named "{name}"',
+      noCommand: 'Give the command that launches the server',
+      invalidUrl: 'Invalid URL: {url}',
+      unknown: 'Unknown MCP server: {id}',
+      alreadyStarted: 'The server is already running',
+      notStarted: 'The server is not running'
+    }
+  },
   settings: {
     name: 'Settings',
     description: 'Language, appearance, modules, configurations and updates',
     tabs: {
       general: 'General',
       modules: 'Modules',
+      aiControl: 'AI control',
       updates: 'Updates'
     },
     preferences: 'Preferences',
@@ -262,6 +353,51 @@ export default {
       exportedKept: 'The file also contains the kept configurations of modules that are not installed: {modules}',
       kept: 'Configurations kept for modules that are not installed, applied once they are installed and loaded: {modules}',
       ignored: 'Ignored sections (invalid or reserved identifier, incorrect content): {modules}'
+    },
+    aiControl: {
+      title: 'MCP control server',
+      running: 'Running · {requests} request(s) · {sessions} session(s)',
+      stopped: 'Stopped',
+      enabled: 'AI control',
+      enabledHint:
+        'MCP server (Model Context Protocol, Streamable HTTP) that lets an AI such as Claude read and write the data points of active modules and inject faults into them. Restarted when Sulfur starts.',
+      address: 'Listen address',
+      addressHint: 'Interface, port and path. The server restarts if you change them while it runs.',
+      host: 'Listen interface',
+      port: 'Port (TCP)',
+      path: 'Path',
+      token: 'Token (Bearer)',
+      tokenHint: 'Required from clients when set. Essential if the server listens beyond this computer.',
+      noToken: 'None: open local access',
+      generateToken: 'Generate a token',
+      allowWrite: 'Writing data points',
+      allowWriteHint: 'write_point tool: the AI can change the values of writable points.',
+      allowFaults: 'Fault injection',
+      allowFaultsHint:
+        'inject_fault, list_faults and clear_faults tools: the AI can cause delays, cuts and errors in modules. They add to the simulator’s faults and are cleared when the server stops.',
+      securityHint:
+        'Requests from a web page whose origin is not local are rejected. The token is not part of the configuration export.',
+      connectTitle: 'Connect an AI client',
+      claudeCode: 'Claude Code',
+      jsonConfig: 'Other clients (JSON configuration)',
+      connectHint:
+        'Turn AI control on, then add the server to your AI client. The token, if any, is included: do not share these lines.',
+      faultsTitle: 'Faults injected by the AI ({count})',
+      fault: 'Fault',
+      module: 'Module',
+      details: 'Settings and points',
+      until: 'Ends',
+      untilCleared: 'until cleared',
+      clearFault: 'Clear this fault',
+      clearAll: 'Clear all',
+      noFault: 'No injected fault.',
+      scopeTitle: 'Access given to the AI',
+      faultTypes: 'Available faults',
+      points: 'Points',
+      noModule: 'No active module publishes data points.',
+      log: 'Log',
+      clearLog: 'Clear the log',
+      emptyLog: 'No events.'
     },
     updates: {
       title: 'Updates',

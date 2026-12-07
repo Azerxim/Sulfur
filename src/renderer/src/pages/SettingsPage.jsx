@@ -5,6 +5,7 @@ import {
   faDownload,
   faMoon,
   faPuzzlePiece,
+  faRobot,
   faSliders,
   faSun,
   faTrashCan,
@@ -20,11 +21,12 @@ import { THEMES, useI18n, useManifestText, usePreferences } from '../preferences
 import { Segmented, SettingRow } from './settings/shared'
 import ModulesTab from './settings/ModulesTab'
 import UpdatesTab from './settings/UpdatesTab'
+import AiControlTab from './settings/AiControlTab'
 
 const THEME_ICONS = { dark: faMoon, light: faSun, system: faDesktop }
 
 /** Onglets des Paramètres, onglet affiché mémorisé localement sous SETTINGS_TAB_KEY. */
-const TABS = ['general', 'modules', 'updates']
+const TABS = ['general', 'modules', 'aiControl', 'updates']
 const SETTINGS_TAB_KEY = 'sulfur:tab:settings'
 
 /** Onglet affiché à la prochaine ouverture des Paramètres (sans effet si le stockage est indisponible). */
@@ -124,8 +126,9 @@ function ConfigurationsCard() {
 }
 
 /**
- * Paramètres de l'application, en trois onglets : Général (langue, thème, page de démarrage,
- * configurations), Modules (activation, modules non chargés, modules externes) et Mises à jour.
+ * Paramètres de l'application, en quatre onglets : Général (langue, thème, page de démarrage,
+ * configurations), Modules (activation, modules non chargés, modules externes), Pilotage IA (serveur
+ * MCP de l'application) et Mises à jour.
  */
 export default function SettingsPage() {
   const { t } = useI18n()
@@ -141,12 +144,14 @@ export default function SettingsPage() {
       tabs={[
         { id: 'general', label: t('settings.tabs.general'), icon: faSliders },
         { id: 'modules', label: t('settings.tabs.modules'), icon: faPuzzlePiece },
+        { id: 'aiControl', label: t('settings.tabs.aiControl'), icon: faRobot },
         { id: 'updates', label: t('settings.tabs.updates'), icon: faDownload }
       ]}
       // Les cartes gardent leur hauteur : le contenu défile au lieu de les écraser.
       className="*:shrink-0"
     >
       {tab === 'modules' && <ModulesTab />}
+      {tab === 'aiControl' && <AiControlTab />}
       {tab === 'updates' && <UpdatesTab />}
       {tab === 'general' && (
         <>

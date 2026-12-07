@@ -54,14 +54,17 @@ export const DEFAULT_REMOTE_PORT = 50000
 /** Mode de connexion : Runtime Manager de ce PC, ou celui d'un autre PC (connexion distante). */
 export const CONNECTION_MODES = ['local', 'remote']
 
+/**
+ * Réglages de connexion. `targets` (Runtime Managers joints : ce PC et des PC distants, voir
+ * `normalizeTargets`) est absent tant qu'il n'a pas été modifié : les réglages d'avant les
+ * connexions multiples (`mode`, `remoteHost`, `remotePort`, `autoConnect`) sont alors repris.
+ */
 export const DEFAULT_SETTINGS = {
   /** Dossier de l'API ou chemin de la DLL ; vide = version la plus récente installée. */
   apiPath: '',
   mode: 'local',
-  /** PC distant (adresse IP ou nom) et port de son Runtime Manager. */
   remoteHost: '',
   remotePort: DEFAULT_REMOTE_PORT,
-  /** Connexion à l'API au démarrage de Sulfur. */
   autoConnect: false
 }
 

@@ -3,6 +3,7 @@ import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons'
 import { Icon, StatusDot } from '@azerxim/sulfur-sdk/ui'
 import { useI18n, useManifestText } from '../preferences'
 import { useModuleActivity } from '../activity'
+import { ServerStateDot } from '../pages/mcp/parts'
 
 /** Raccourci de la palette de commandes, tel qu'il s'écrit sur ce système. */
 export const PALETTE_SHORTCUT = /Mac/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
@@ -43,8 +44,37 @@ function ModuleItem({ manifest, activity, active, onSelect }) {
 }
 
 /**
- * Barre latérale : recherche (palette de commandes), accueil, modules par groupe avec leur activité,
- * puis les autres pages de l'application en pied de barre.
+ * Page de l'application rangée dans un groupe (section MCP) : la page de gestion, avec le nombre de
+ * serveurs en marche, puis chaque serveur en retrait, avec son état.
+ */
+function GroupPageItem({ page, active, onSelect }) {
+  const text = useManifestText()
+  return (
+    <button
+      onClick={() => onSelect(page.manifest.id)}
+      aria-current={active ? 'page' : undefined}
+      title={page.manifest.description}
+      className={`flex h-7 items-center gap-2.5 rounded-md text-left text-[13px] transition-colors ${
+        page.server ? 'pr-2.5 pl-6' : 'px-2.5'
+      } ${active ? 'bg-ink-850 font-medium text-slate-100' : 'text-slate-400 hover:bg-ink-850 hover:text-slate-200'}`}
+    >
+      {page.server ? (
+        <ServerStateDot state={page.state} />
+      ) : (
+        <Icon icon={page.icon} className={`size-3.5 ${active ? 'text-sulfur-400' : ''}`} />
+      )}
+      <span className="min-w-0 flex-1 truncate">{text(page.manifest).name}</span>
+      {!page.server && page.running > 0 && (
+        <span className="font-mono text-[11px] font-normal text-slate-500">{page.running}</span>
+      )}
+    </button>
+  )
+}
+
+/**
+ * Barre latérale : recherche (palette de commandes), accueil, modules par groupe avec leur activité
+ * (et les pages rangées dans un groupe : section MCP), puis les autres pages de l'application en
+ * pied de barre.
  */
 export default function Sidebar({ groups, pages = [], activeId, onSelect, onSearch }) {
   const { t } = useI18n()
@@ -82,14 +112,18 @@ export default function Sidebar({ groups, pages = [], activeId, onSelect, onSear
 
       <nav className="mt-3 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2.5 pb-3">
         {groups.map((group) => {
-          const running = group.modules.filter((m) => activity(m.manifest.id).active).length
+          const servers = (group.pages ?? []).filter((p) => p.server)
+          const running =
+            group.modules.filter((m) => activity(m.manifest.id).active).length +
+            servers.filter((p) => p.state === 'running').length
+          const total = group.modules.length + servers.length
           return (
             <div key={group.id} className="flex flex-col gap-px">
               <div className="flex items-center justify-between gap-2 px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
                 <span className="truncate">{t(`app.groups.${group.id}`)}</span>
                 {running > 0 && (
                   <span className="font-mono font-normal tracking-normal">
-                    {running}/{group.modules.length}
+                    {running}/{total}
                   </span>
                 )}
               </div>
@@ -99,6 +133,14 @@ export default function Sidebar({ groups, pages = [], activeId, onSelect, onSear
                   manifest={manifest}
                   activity={activity(manifest.id)}
                   active={manifest.id === activeId}
+                  onSelect={onSelect}
+                />
+              ))}
+              {(group.pages ?? []).map((page) => (
+                <GroupPageItem
+                  key={page.manifest.id}
+                  page={page}
+                  active={page.manifest.id === activeId}
                   onSelect={onSelect}
                 />
               ))}

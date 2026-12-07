@@ -27,6 +27,9 @@ Disabling a module whose server is running or whose client is connected is refus
 re-enabled module is loaded immediately. The list is kept in `<userData>/preferences.json`
 (`disabledModules`).
 
+Some modules are **disabled by default** (MCP servers): they are disabled the first time Sulfur meets
+them, then stay as the user sets them (`defaultDisabledApplied`).
+
 ## Refused modules
 
 Before loading a module, the main process checks its [manifest](architecture.md#manifest). A module is

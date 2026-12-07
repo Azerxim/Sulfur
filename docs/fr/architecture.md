@@ -23,6 +23,8 @@ src/
 │   ├── preferences.js       # preferences.json (thème, langue…)
 │   ├── system-info.js       # Informations sur le PC (canaux system:*)
 │   ├── updater.js           # Mises à jour automatiques (electron-updater)
+│   ├── ai-control.js        # Pilotage par une IA : serveur MCP (Paramètres → Pilotage IA)
+│   ├── mcp-servers.js       # Serveurs MCP installés : lancement, arrêt, test (section MCP)
 │   └── releases.js          # Notes de version
 ├── preload/index.js         # Pont sécurisé : window.sulfur.invoke / on
 ├── renderer/                # Interface React
@@ -80,7 +82,7 @@ courbes), déclarés après les modules de protocole dont ils utilisent les poin
 | `ctx.config()` | Configuration enregistrée du module |
 | `ctx.setConfig(section, value)` | Remplace une section de cette configuration (état propre au process principal) |
 | `ctx.expose(api)` | Publie les points de données du module pour les autres modules |
-| `ctx.peers()` | Points publiés par les autres modules actifs : `[{ id, api }]` |
+| `ctx.peers()` | Points publiés par les autres modules actifs : `[{ id, api }]` ; `api.setFaults` n'y remplace que les défauts de l'appelant |
 | `ctx.log(...args)` | Journal préfixé par l'identifiant du module |
 
 L'hôte enregistre aussi, pour chaque module, les canaux `<id>:config:load`, `<id>:config:save` et
@@ -105,7 +107,11 @@ const unsubscribe = window.sulfur.on('modbus:server:status', (status) => { … }
 
 Les identifiants `modules`, `config`, `home`, `info` et `settings` sont réservés à l'application. Ses
 propres services du process principal sont aussi chargés comme des modules : `system` (informations
-sur le PC, thème, langue) et `updater` (mises à jour).
+sur le PC, thème, langue), `updater` (mises à jour) et `ai-control` (pilotage par une IA, chargé
+après les modules intégrés dont il utilise les points).
+
+Plusieurs modules peuvent injecter des défauts dans un même module (simulateur, pilotage IA) : l'hôte
+garde les défauts de chaque appelant et transmet leur réunion au module visé (`ModuleHost.peerApi`).
 
 ## Points de données
 

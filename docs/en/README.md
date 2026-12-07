@@ -41,6 +41,7 @@
 | [FTP / SFTP](modules/ftp.md) | FTP / FTPS and SFTP servers on a confined folder, with their clients |
 | [TFTP](modules/tftp.md) | TFTP server and client |
 | [CoAP / LwM2M](modules/coap.md) | CoAP server and client, LwM2M server and simulated LwM2M device |
+| [MCP](modules/mcp.md) | Simulated MCP server, AI control of Sulfur and MCP client |
 | [TCP / UDP proxy](modules/proxy.md) | Relay between a client and a device: log and faults on the traffic |
 
 **Tools**

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faGear, faTableList, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
+import { faGear, faLayerGroup, faTableList, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons'
 import { Card, TabbedPage, usePersistentState, useStoredState } from '@azerxim/sulfur-sdk/ui'
 import { plcsimApi } from './api'
+import BulkCard from './BulkCard'
 import ConnectionCard from './ConnectionCard'
 import InstancesCard from './InstancesCard'
 import VariablesCard from './VariablesCard'
 import WatchesCard from './WatchesCard'
+import { useTagTable } from './useTagTable'
 import { t } from '../shared/i18n'
 
 const INITIAL_STATUS = { supported: true, connected: false, instances: [], watches: [] }
@@ -14,7 +16,7 @@ const INITIAL_STATUS = { supported: true, connected: false, instances: [], watch
 export default function PlcsimView() {
   const [status, setStatus] = useState(INITIAL_STATUS)
   const [ui, setUi] = usePersistentState('plcsim', 'ui', { selected: '' })
-  const [tab, setTab] = useStoredState('sulfur:tab:plcsim', 'config', ['config', 'variables'])
+  const [tab, setTab] = useStoredState('sulfur:tab:plcsim', 'config', ['config', 'variables', 'bulk'])
 
   useEffect(() => {
     plcsimApi.status().then(setStatus)
@@ -22,8 +24,15 @@ export default function PlcsimView() {
   }, [])
 
   const instances = status.instances ?? []
-  const selected = instances.find((i) => i.name === ui.selected) ?? instances[0] ?? null
-  const select = (name) => setUi((u) => ({ ...u, selected: name }))
+  // Instance choisie par sa référence (« PC/nom » pour un PC distant) ; un ancien choix par nom reste valable.
+  const selected =
+    instances.find((i) => i.ref === ui.selected) ??
+    instances.find((i) => i.name === ui.selected) ??
+    instances[0] ??
+    null
+  const select = (ref) => setUi((u) => ({ ...u, selected: ref }))
+  // Table des variables partagée par les onglets Variables et Bulk.
+  const tagTable = useTagTable(selected)
 
   if (!status.supported) {
     return (
@@ -48,7 +57,8 @@ export default function PlcsimView() {
           icon: faGear,
           badge: <span className={`size-1.5 rounded-full ${status.connected ? 'bg-emerald-400' : 'bg-slate-600'}`} />
         },
-        { id: 'variables', label: t('plcsim.tabs.variables'), icon: faTableList }
+        { id: 'variables', label: t('plcsim.tabs.variables'), icon: faTableList },
+        { id: 'bulk', label: t('plcsim.tabs.bulk'), icon: faLayerGroup }
       ]}
     >
       <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-3 overflow-auto pr-2">
@@ -57,9 +67,14 @@ export default function PlcsimView() {
             <ConnectionCard status={status} />
             <InstancesCard status={status} selected={selected} onSelect={select} />
           </>
+        ) : tab === 'variables' ? (
+          <>
+            <VariablesCard status={status} instance={selected} onSelect={select} tagTable={tagTable} />
+            <WatchesCard status={status} />
+          </>
         ) : (
           <>
-            <VariablesCard status={status} instance={selected} onSelect={select} />
+            <BulkCard status={status} instance={selected} onSelect={select} tagTable={tagTable} />
             <WatchesCard status={status} />
           </>
         )}

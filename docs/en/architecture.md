@@ -23,6 +23,8 @@ src/
 │   ├── preferences.js       # preferences.json (theme, language…)
 │   ├── system-info.js       # PC information (system:* channels)
 │   ├── updater.js           # Automatic updates (electron-updater)
+│   ├── ai-control.js        # AI control: MCP server (Settings → AI control)
+│   ├── mcp-servers.js       # Installed MCP servers: launch, stop, test (MCP section)
 │   └── releases.js          # Release notes
 ├── preload/index.js         # Secure bridge: window.sulfur.invoke / on
 ├── renderer/                # React interface
@@ -80,7 +82,7 @@ registered after the protocol modules whose points they use, are stopped first.
 | `ctx.config()` | Saved configuration of the module |
 | `ctx.setConfig(section, value)` | Replaces a section of that configuration (state owned by the main process) |
 | `ctx.expose(api)` | Publishes the data points of the module for the other modules |
-| `ctx.peers()` | Points published by the other active modules: `[{ id, api }]` |
+| `ctx.peers()` | Points published by the other active modules: `[{ id, api }]`; `api.setFaults` only replaces the caller's faults |
 | `ctx.log(...args)` | Log prefixed with the module identifier |
 
 The host also registers, for each module, the `<id>:config:load`, `<id>:config:save` and
@@ -104,8 +106,12 @@ const unsubscribe = window.sulfur.on('modbus:server:status', (status) => { … }
 - each module wraps its channels in a small `renderer/api.js`.
 
 The identifiers `modules`, `config`, `home`, `info` and `settings` are reserved for the application.
-Its own main process services are loaded as modules too: `system` (PC information, theme, language)
-and `updater` (updates).
+Its own main process services are loaded as modules too: `system` (PC information, theme, language),
+`updater` (updates) and `ai-control` (AI control, loaded after the built-in modules whose points it
+uses).
+
+Several modules can inject faults into the same module (simulator, AI control): the host keeps each
+caller's faults and passes their union to the target module (`ModuleHost.peerApi`).
 
 ## Data points
 

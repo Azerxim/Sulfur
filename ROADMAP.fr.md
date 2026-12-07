@@ -210,6 +210,29 @@ Protocoles plus simples, rapides à livrer, utiles pour superviser et intégrer 
   d'instances, lecture / écriture des variables, points publiés pour le simulateur et les courbes).
   Disponible sous Windows uniquement : PLCSim Advanced doit être installé et l'utilisateur indique
   le chemin de ses DLL (API Simulation Runtime) dans les réglages du module.
+  - [X] Plusieurs Runtime Managers à la fois : ce PC et autant de PC distants que voulu, chacun
+    avec sa connexion au démarrage ; instances désignées « PC/nom »
+  - [X] Table des variables partagée par les onglets, arborescence des blocs, structures et
+    tableaux (tableaux de structures développés)
+  - [X] Onglet Bulk : modifications groupées des variables choisies par expression régulière
+    (écriture avec groupes capturés, inversion, incrément), aperçu filtrable, confirmation et
+    annulation de la dernière opération, préréglages, import / export CSV, aide à l'écriture des
+    expressions (aide-mémoire, jokers, choix dans l'arborescence)
+  - [ ] Forçage : valeur réécrite à chaque cycle de lecture pour rester figée malgré le programme
+  - [ ] Accès aux blocs de données par adresse (`DB1.DBW0`), en plus des zones I, Q et M
+  - [ ] Mode synchronisé / pas à pas : vitesse du temps de simulation, pause, cycle par cycle
+  - [ ] Lecture sur les événements de fin de cycle de l'automate, plus rapide et cohérente qu'une
+    lecture périodique
+  - [ ] Surveillances regroupées et exportées (CSV, table de visualisation TIA Portal)
+  - [ ] Sauvegarde et restauration de l'état d'une instance (mémoire, valeurs) pour revenir à un
+    point de départ de test
+  - [ ] Démarrage automatique d'une liste d'instances (mise sous tension, RUN, adresses IP
+    prédéfinies) au lancement de Sulfur
+  - [ ] Actions sur plusieurs instances à la fois (tout en RUN ou en STOP)
+  - [ ] Statut de licence et tampon de diagnostic de la CPU dans la carte Instances
+  - [ ] Reconnexion automatique du pont PowerShell après un arrêt imprévu (délai croissant entre
+    les tentatives)
+  - [ ] Lecture découpée en lots pour les tables de plusieurs milliers de variables
 - [ ] **Siemens S7 Enhanced** *(additionnel)* : protocole S7CommPlus des S7-1200 / S7-1500 (firmware
   V4 et suivants) : accès symbolique aux blocs de données optimisés (sans activer PUT / GET),
   navigation dans les variables de l'automate, communication sécurisée (TLS) des firmwares récents ;

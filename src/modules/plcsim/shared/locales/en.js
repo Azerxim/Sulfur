@@ -6,9 +6,16 @@ export default {
       'S7-PLCSIM Advanced only runs on Windows: its API is a native Windows library (.NET Framework and C++) that Linux and macOS cannot load, even with the DLLs. This module is therefore not available on this system. The Siemens S7 module can reach a PLCSim Advanced instance of another PC over the network (PUT/GET).',
     tabs: {
       config: 'Configuration',
-      variables: 'Variables'
+      variables: 'Variables',
+      bulk: 'Bulk'
     },
     connection: {
+      openCount: '{count} Runtime Manager(s) connected · API {version}',
+      failed: 'Failed',
+      autoConnectShort: 'On startup',
+      removeRemote: 'Remove this remote PC',
+      addRemote: 'Add a remote PC',
+      instanceCount: 'Instances',
       title: 'Simulation Runtime API',
       connected: 'Connected · API {version}',
       loading: 'Loading the API…',
@@ -45,6 +52,8 @@ export default {
       UnknownState: 'Unknown'
     },
     instances: {
+      remotePc: 'Remote PC',
+      pc: 'PC',
       title: 'Instances ({count})',
       notConnected: 'Connect to the API to list the virtual PLCs.',
       cpu: 'CPU',
@@ -84,6 +93,12 @@ export default {
       unregister: 'Delete'
     },
     variables: {
+      loaded: '{count} tags in the table',
+      loadedTruncated: '{count} tags in the table (arrays truncated)',
+      views: {
+        list: 'List',
+        tree: 'Tree'
+      },
       title: 'Variables of {name}',
       titleNone: 'Variables',
       noInstance: 'Choose a powered instance to read its variables.',
@@ -101,6 +116,153 @@ export default {
       location: 'Location',
       truncated: 'First {count} variables out of {total}: refine the filter.',
       empty: 'No variable: download a program from TIA Portal to the instance.'
+    },
+    bulk: {
+      sources: {
+        regex: 'Regular expression',
+        csv: 'CSV file'
+      },
+      csv: {
+        import: 'Import a CSV…',
+        importTitle: 'Values to write (CSV)',
+        export: 'Export to CSV ({count})',
+        exportTitle: 'Export the tags (CSV)',
+        exported: '{count} tags exported to {path}',
+        summary: '{rows} rows · {known} to write · {unknown} unknown',
+        replace: 'Import another CSV…',
+        clear: 'Remove the file',
+        operation: 'Each tag in the file receives the value given on its row.',
+        exportShort: 'Export to CSV',
+        none: 'Import a CSV file to show the values to write.',
+        empty: 'The file contains no rows.',
+        hint: 'One row per tag: name then value (separator ; , or tab). With a header, the Name and Value columns are used: an exported file can be edited and imported again.',
+        missingValue: 'Missing value',
+        unknownTag: 'Tag not in the table'
+      },
+      title: 'Bulk edit · {name}',
+      titleNone: 'Bulk edit',
+      pattern: 'Regular expression (tag names)',
+      allTypes: 'All types',
+      caseSensitive: 'Match case',
+      noPattern: 'Enter a regular expression to select tags',
+      matchCount: '{count} tags',
+      clear: 'Clear the expression',
+      steps: {
+        select: 'Tags',
+        operation: 'Operation',
+        preview: 'Preview'
+      },
+      operation: 'Operation',
+      operations: {
+        set: 'Write a value',
+        toggle: 'Invert (Booleans)',
+        add: 'Add (numeric)'
+      },
+      delta: 'Value to add',
+      valuePlaceholder: 'Value, e.g. 0, true, $1',
+      deltaPlaceholder: 'Value to add, e.g. 1, -10, 0.5',
+      ready:
+        '{count} tags of {instance} will be changed. Current values are read before writing, so the change can be undone.',
+      armed: 'Click again to write {count} tags to {instance} (Esc to cancel).',
+      nothing: 'No tag to change.',
+      needsDelta: 'Enter a number to add.',
+      cancel: 'Cancel',
+      apply: 'Apply ({count})',
+      confirm: 'Confirm ({count})?',
+      hints: {
+        set: 'The value can reuse the groups captured by the expression: $1 to $99, $<name> (named group), $& (whole match), $$ ($ sign). Tags whose type does not fit the value are reported as errors.',
+        toggle: 'Each Boolean tag takes the inverse of its current value; other tags are skipped.',
+        add: 'The value (negative to subtract) is added to the current value of numeric tags; integers are rounded, Booleans and strings skipped.'
+      },
+      read: 'Read values',
+      watch: 'Monitor the {count} tags',
+      unwatch: 'Stop monitoring the {count} tags',
+      watchShort: 'Monitor',
+      unwatchShort: 'Stop monitoring ({count})',
+      filter: 'Filter the preview',
+      filters: {
+        all: 'All',
+        change: 'To change',
+        unchanged: 'Unchanged',
+        skipped: 'Skipped',
+        written: 'Written',
+        error: 'Errors'
+      },
+      current: 'Current value',
+      next: 'New value',
+      status: 'Result',
+      skipped: 'Skipped (type)',
+      written: 'Written',
+      unchanged: 'Unchanged',
+      inverted: 'inverted',
+      empty: 'No tag matches the expression.',
+      loadFirst: "Read the instance's tag table to select tags.",
+      shown: '{count} of {total} shown',
+      more: 'Show {count} more'
+    },
+    tree: {
+      more: 'Show more ({count} left)',
+      array: 'array · {count} elements',
+      count: '{count} tags',
+      pick: 'Pick',
+      pickHint: 'Select this node in the regular expression'
+    },
+    regex: {
+      help: 'Help',
+      toggle: 'Help writing the expression',
+      modes: {
+        cheatsheet: 'Cheat sheet',
+        wildcards: 'Wildcards',
+        browse: 'Browse'
+      },
+      syntax: 'Syntax (click to add)',
+      examples: 'Examples (click to use)',
+      insert: 'Add at the end of the expression',
+      use: 'Use',
+      tokens: {
+        start: 'start of the name',
+        end: 'end of the name',
+        any: 'any character',
+        dot: 'a dot (member separator)',
+        anything: 'any text',
+        digits: 'a number',
+        range: 'a digit from 0 to 9',
+        group: 'captured group, reused as $1, $2…',
+        named: 'named group, reused as $<n>',
+        or: 'either one',
+        index: 'array index, e.g. [3]',
+        not: 'unless followed by…'
+      },
+      samples: {
+        motors: 'Speed of each motor (number in $1)',
+        startStop: 'All Start and Stop members',
+        block: 'All tags of the DB_Valves block',
+        elements: 'Array elements',
+        except: 'Everything but spare tags (Spare)'
+      },
+      cheatsheetHint:
+        'Without ^ and $, the expression can match any part of the name. Escape . [ ] ( ) with \\ to search for them literally.',
+      wildcard: 'Wildcard pattern',
+      wildcardHint: '* stands for any text, ? for one character; each becomes a group ($1, $2…).',
+      converted: 'Expression:',
+      generalize: 'Replace numbers with (\\d+) (all numbered siblings)',
+      browseHint:
+        '"Pick" on a block, structure or array selects everything it contains; on a tag, the tag alone (or its numbered siblings).',
+      browseEmpty: 'Read the tag table first.'
+    },
+    presets: {
+      choose: 'Presets…',
+      none: 'No preset',
+      name: 'Preset name',
+      save: 'Save',
+      saveHint: 'Saves the expression, type, operation and value (replaces a preset with the same name)',
+      delete: 'Delete the preset'
+    },
+    undo: {
+      last: 'Last change: {operation} on {count} tags of {instance} at {time}',
+      action: 'Undo',
+      confirm: 'Confirm undo?',
+      done: '{count} tags are back to their previous value.'
     },
     watches: {
       pollEvery: 'Read every',
@@ -137,6 +299,7 @@ export default {
       ConnectionError: 'no Runtime Manager reachable at this address and port'
     },
     errors: {
+      nothingToUndo: 'No bulk change to undo',
       windowsOnly: 'S7-PLCSIM Advanced is only available on Windows',
       apiNotFound:
         'Simulation Runtime API not found in {path}: install S7-PLCSIM Advanced, or enter the folder containing its DLLs (Siemens.Simatic.Simulation.Runtime.Api.x64.dll)',
@@ -163,7 +326,10 @@ export default {
       emptyTag: 'Enter the name of the variable',
       areaOnly: '{address}: only inputs (I), outputs (Q) and markers (M) can be reached by address',
       minPoll: 'Minimum interval: 100 ms',
-      unknownWatch: 'Unknown monitored variable'
+      unknownWatch: 'Unknown monitored variable',
+      invalidRegex: 'Invalid regular expression: {message}',
+      boolOnly: 'Only Boolean tags can be inverted',
+      numericOnly: 'Only numeric tags can be incremented'
     }
   }
 }

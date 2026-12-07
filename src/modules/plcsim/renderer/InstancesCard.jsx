@@ -11,6 +11,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import { Button, Card, ErrorBanner, Field, Input, Select, usePersistentState } from '@azerxim/sulfur-sdk/ui'
 import { DEFAULT_NEW_INSTANCE } from '../shared/constants'
+import { instanceRef } from '../shared/connections'
 import { plcsimApi } from './api'
 import { t } from '../shared/i18n'
 
@@ -62,13 +63,17 @@ export default function InstancesCard({ status, selected, onSelect }) {
   const connected = status.connected
   const instances = status.instances ?? []
   const cpuTypes = status.info?.cpuTypes ?? []
+  const open = (status.connections ?? []).filter((c) => c.connected)
+  const several = open.length > 1
+  // PC où créer une instance : le choix enregistré s'il est connecté, sinon le premier.
+  const target = open.find((c) => c.id === draft.connection) ?? open[0] ?? null
 
   // Formulaire d'adresse IP prérempli avec l'adresse de l'interface choisie (connue une fois l'instance
   // sous tension).
   const currentIp = selected?.ip?.[ip.interface]
   useEffect(() => {
     if (currentIp && currentIp !== '0.0.0.0') setIp((s) => ({ ...s, ip: currentIp }))
-  }, [selected?.name, currentIp])
+  }, [selected?.ref, currentIp])
 
   useEffect(() => {
     if (!armed) return
@@ -104,8 +109,8 @@ export default function InstancesCard({ status, selected, onSelect }) {
 
   const create = () =>
     run(async () => {
-      await plcsimApi.createInstance(draft)
-      onSelect(draft.name.trim())
+      await plcsimApi.createInstance({ name: draft.name, cpuType: draft.cpuType, connection: target?.id })
+      onSelect(instanceRef(target ?? {}, draft.name.trim()))
     })
 
   return (
@@ -127,16 +132,26 @@ export default function InstancesCard({ status, selected, onSelect }) {
               </thead>
               <tbody>
                 {instances.map((inst) => {
-                  const active = selected?.name === inst.name
-                  const busy = pending[inst.name]
+                  const active = selected?.ref === inst.ref
+                  const busy = pending[inst.ref]
                   return (
                     <tr
-                      key={inst.id}
-                      onClick={() => onSelect(inst.name)}
+                      key={`${inst.connection}:${inst.id}`}
+                      onClick={() => onSelect(inst.ref)}
                       className={`cursor-pointer border-t border-ink-800 ${active ? 'bg-ink-800/60' : 'hover:bg-ink-800/30'}`}
                     >
                       <td className="py-1.5 pr-3 pl-2">
-                        <div className="font-medium text-slate-200">{inst.name}</div>
+                        <div className="font-medium text-slate-200">
+                          {inst.name}
+                          {inst.host && (
+                            <span
+                              className="ml-2 rounded border border-ink-700 px-1.5 py-0.5 font-mono text-[11px] font-normal text-slate-400"
+                              title={t('plcsim.instances.remotePc')}
+                            >
+                              {inst.host}
+                            </span>
+                          )}
+                        </div>
                         {inst.storagePath && (
                           <div className="max-w-72 truncate text-[11px] text-slate-500" title={inst.storagePath}>
                             {inst.storagePath}
@@ -158,14 +173,14 @@ export default function InstancesCard({ status, selected, onSelect }) {
                         <div className="inline-flex gap-1">
                           {operations(inst.state).map((op) => {
                             const icon = ICONS[op]
-                            const confirming = armed === `${inst.name}:${op}`
+                            const confirming = armed === `${inst.ref}:${op}`
                             return (
                               <Button
                                 key={op}
                                 size="sm"
                                 variant={confirming ? 'danger' : 'secondary'}
                                 disabled={!!busy}
-                                onClick={() => operate(inst.name, op)}
+                                onClick={() => operate(inst.ref, op)}
                               >
                                 <FontAwesomeIcon icon={icon} className="size-3.5" />
                                 {confirming ? t('plcsim.instances.confirm') : t(`plcsim.operations.${op}`)}
@@ -184,7 +199,23 @@ export default function InstancesCard({ status, selected, onSelect }) {
           <p className="text-sm text-slate-500">{t('plcsim.instances.none')}</p>
         )}
 
-        <div className="grid grid-cols-[1.4fr_1fr_auto] items-end gap-3">
+        <div
+          className={`grid ${several ? 'grid-cols-[1fr_1.4fr_1fr_auto]' : 'grid-cols-[1.4fr_1fr_auto]'} items-end gap-3`}
+        >
+          {several && (
+            <Field label={t('plcsim.instances.pc')}>
+              <Select
+                value={target?.id ?? ''}
+                onChange={(e) => setDraft((d) => ({ ...d, connection: e.target.value }))}
+              >
+                {open.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label || t('plcsim.connection.modes.local')}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           <Field label={t('plcsim.instances.newName')}>
             <Input
               value={draft.name}
@@ -215,7 +246,7 @@ export default function InstancesCard({ status, selected, onSelect }) {
         {connected && selected && (
           <div className="flex flex-col gap-2 rounded-md border border-ink-800 p-3">
             <span className="text-xs font-medium text-slate-300">
-              {t('plcsim.instances.ipTitle', { name: selected.name })}
+              {t('plcsim.instances.ipTitle', { name: selected.ref })}
             </span>
             <div className="grid grid-cols-[0.8fr_1fr_1fr_1fr_auto] items-end gap-3">
               <Field label={t('plcsim.instances.interface')}>
@@ -256,7 +287,7 @@ export default function InstancesCard({ status, selected, onSelect }) {
               <Button
                 disabled={!ip.ip.trim() || selected.state === 'Off'}
                 title={selected.state === 'Off' ? t('plcsim.instances.ipNeedsPower') : undefined}
-                onClick={() => run(() => plcsimApi.setIp(selected.name, ip))}
+                onClick={() => run(() => plcsimApi.setIp(selected.ref, ip))}
               >
                 {t('plcsim.instances.applyIp')}
               </Button>
