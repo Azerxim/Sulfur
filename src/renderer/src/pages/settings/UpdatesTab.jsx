@@ -222,11 +222,13 @@ function ReleaseNotesPanel({ updater, selected, onSelect }) {
         <p className="p-3.5 text-[13px] text-slate-500">{t('settings.updates.notes.empty')}</p>
       )}
       {releases?.length > 0 && (
-        <div className="flex min-h-80 flex-wrap">
+        // Grille : la liste des versions garde sa largeur, la note prend le reste et passe à la ligne
+        // (une disposition flex-wrap écrasait la liste et faisait déborder la note).
+        <div className="grid min-h-80 grid-cols-1 sm:grid-cols-[13rem_minmax(0,1fr)]">
           <div
             role="listbox"
             aria-label={t('settings.updates.notes.versions')}
-            className="flex max-h-[32rem] flex-1 basis-52 flex-col gap-0.5 overflow-y-auto border-r border-ink-800 p-1.5"
+            className="flex max-h-48 min-w-0 flex-col gap-0.5 overflow-y-auto border-b border-ink-800 p-1.5 sm:max-h-[32rem] sm:border-r sm:border-b-0"
           >
             {releases.map((release) => {
               const order = current ? versionOrder(release.version, current) : null
@@ -238,7 +240,7 @@ function ReleaseNotesPanel({ updater, selected, onSelect }) {
                   role="option"
                   aria-selected={active}
                   onClick={() => onSelect(release.version)}
-                  className={`flex flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors ${
+                  className={`flex shrink-0 flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors ${
                     active ? 'bg-ink-850' : 'hover:bg-ink-850/60'
                   }`}
                 >
@@ -257,7 +259,7 @@ function ReleaseNotesPanel({ updater, selected, onSelect }) {
             })}
           </div>
           {shown && (
-            <article className="flex min-w-0 flex-[999_1_420px] flex-col gap-3 px-5 py-4">
+            <article className="flex min-w-0 flex-col gap-3 px-5 py-4">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h3 className="text-lg font-semibold text-slate-100">{shown.name}</h3>
                 <span className="text-xs text-slate-500">{date(shown)}</span>

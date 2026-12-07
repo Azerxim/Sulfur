@@ -22,6 +22,24 @@ describe('Markdown des notes de release', () => {
       { type: 'em', children: [{ type: 'text', text: 'Open' }] },
       { type: 'text', text: ', keep snake_case_name' }
     ])
+    // Italique contenant du gras, jusqu'au « *** » final.
+    expect(parseInline('*Paramètres → **Tout supprimer…*** supprime')).toEqual([
+      {
+        type: 'em',
+        children: [
+          { type: 'text', text: 'Paramètres → ' },
+          { type: 'strong', children: [{ type: 'text', text: 'Tout supprimer…' }] }
+        ]
+      },
+      { type: 'text', text: ' supprime' }
+    ])
+    expect(parseInline('***both*** and **bold** *it*')).toEqual([
+      { type: 'em', children: [{ type: 'strong', children: [{ type: 'text', text: 'both' }] }] },
+      { type: 'text', text: ' and ' },
+      { type: 'strong', children: [{ type: 'text', text: 'bold' }] },
+      { type: 'text', text: ' ' },
+      { type: 'em', children: [{ type: 'text', text: 'it' }] }
+    ])
     // Un lien javascript: n'est pas reconnu comme lien.
     expect(parseInline('[x](javascript:alert(1))')).toEqual([{ type: 'text', text: '[x](javascript:alert(1))' }])
   })

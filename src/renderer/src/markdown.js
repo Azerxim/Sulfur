@@ -129,13 +129,17 @@ export function parseBlocks(input) {
   return blocks
 }
 
-/** Motifs en ligne, essayés à chaque position (le plus proche l'emporte, puis l'ordre ci-dessous). */
+/** Motifs en ligne, essayés à chaque position (le plus proche l'emporte, puis l'ordre ci-dessous : l'italique avant le gras pour « ***a*** »). */
 const INLINE = [
   { type: 'code', re: /`([^`]+)`/ },
   { type: 'link', re: /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/ },
   { type: 'autolink', re: /https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"]/ },
-  { type: 'strong', re: /\*\*(?=\S)([\s\S]*?\S)\*\*|__(?=\S)([\s\S]*?\S)__/ },
-  { type: 'em', re: /\*(?=[^\s*])([^*]*?[^\s*])\*|(?<![\w])_(?=\S)([^_]*?\S)_(?![\w])/ }
+  // Italique pouvant contenir du gras : *Paramètres → **Tout supprimer…*** ou ***les deux***.
+  {
+    type: 'em',
+    re: /\*(?=[^\s*]|\*\*\S)((?:\*\*(?=\S)[^*]*?[^\s*]\*\*|[^*])*?(?:\*\*(?=\S)[^*]*?[^\s*]\*\*|[^\s*]))\*|(?<![\w])_(?=\S)([^_]*?\S)_(?![\w])/
+  },
+  { type: 'strong', re: /\*\*(?=\S)([\s\S]*?\S)\*\*|__(?=\S)([\s\S]*?\S)__/ }
 ]
 
 export function parseInline(text) {

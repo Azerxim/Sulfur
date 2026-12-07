@@ -89,28 +89,30 @@ function Blocks({ blocks }) {
         )
       case 'table':
         return (
-          <table key={i} className="text-left text-xs">
-            <thead className="text-slate-400">
-              <tr>
-                {block.header.map((cell, j) => (
-                  <th key={j} className="pr-4 pb-1 font-medium">
-                    <Inline nodes={cell} />
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {block.rows.map((row, j) => (
-                <tr key={j} className="border-t border-ink-800">
-                  {row.map((cell, k) => (
-                    <td key={k} className="py-1 pr-4">
+          <div key={i} className="max-w-full overflow-x-auto">
+            <table className="text-left text-xs">
+              <thead className="text-slate-400">
+                <tr>
+                  {block.header.map((cell, j) => (
+                    <th key={j} className="pr-4 pb-1 font-medium">
                       <Inline nodes={cell} />
-                    </td>
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {block.rows.map((row, j) => (
+                  <tr key={j} className="border-t border-ink-800">
+                    {row.map((cell, k) => (
+                      <td key={k} className="py-1 pr-4">
+                        <Inline nodes={cell} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )
       case 'rule':
         return <hr key={i} className="border-ink-800" />
@@ -124,7 +126,9 @@ function Blocks({ blocks }) {
 export default function Markdown({ text, className = '' }) {
   const blocks = useMemo(() => parseBlocks(text), [text])
   return (
-    <div className={`flex flex-col gap-2 text-sm leading-relaxed text-slate-300 select-text ${className}`}>
+    <div
+      className={`flex min-w-0 flex-col gap-2 text-sm leading-relaxed [overflow-wrap:anywhere] text-slate-300 select-text ${className}`}
+    >
       <Blocks blocks={blocks} />
     </div>
   )
