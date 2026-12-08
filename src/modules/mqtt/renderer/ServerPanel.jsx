@@ -178,7 +178,7 @@ function ClientsCard({ status }) {
   return (
     <Card id="mqtt.server.clients" title={t('mqtt.clients.title', { count: clients.length })} className="shrink-0">
       {clients.length ? (
-        <div className="max-h-64 overflow-auto">
+        <div className="max-h-64 group-data-resized/card:max-h-none overflow-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-slate-500">
               <tr>
@@ -240,7 +240,7 @@ function Activity({ api, status }) {
     <>
       <Card id="mqtt.server.explorer" title={t('mqtt.explorer.title', { count: topics.length })} className="shrink-0">
         {sorted.length ? (
-          <div className="max-h-80 overflow-auto">
+          <div className="max-h-80 group-data-resized/card:max-h-none overflow-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-ink-900 text-left text-xs text-slate-500">
                 <tr>

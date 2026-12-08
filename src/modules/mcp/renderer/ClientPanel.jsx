@@ -165,7 +165,7 @@ export function HistoryCard({ api }) {
       }
     >
       {history.length ? (
-        <div className="max-h-96 overflow-auto font-mono text-xs">
+        <div className="max-h-96 group-data-resized/card:max-h-none overflow-auto font-mono text-xs">
           {history
             .slice()
             .reverse()

@@ -1,5 +1,7 @@
 export default {
   ui: {
+    resizeHeight: 'Drag to set the height (double-click: automatic height)',
+    resizeWidth: 'Drag to set the width (double-click: initial widths)',
     expand: 'Expand',
     collapse: 'Collapse',
     close: 'Close',

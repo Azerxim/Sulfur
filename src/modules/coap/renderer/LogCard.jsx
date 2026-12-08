@@ -56,7 +56,7 @@ export default function LogCard({ id, load, subscribe, clear, renderEntry }) {
       {entries.length ? (
         <div
           ref={listRef}
-          className="h-full max-h-96 min-h-40 overflow-auto font-mono text-xs"
+          className="h-full max-h-96 group-data-resized/card:max-h-none min-h-40 overflow-auto font-mono text-xs"
           onScroll={(e) => {
             const el = e.currentTarget
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_DISTANCE

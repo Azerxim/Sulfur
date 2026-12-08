@@ -228,7 +228,7 @@ export default function ClientPanel({ instance, status, server }) {
         }
       >
         {history.length ? (
-          <div className="flex max-h-96 flex-col-reverse overflow-auto">
+          <div className="flex max-h-96 group-data-resized/card:max-h-none flex-col-reverse overflow-auto">
             <div className="flex flex-col">
               {history.map((e) => (
                 <div

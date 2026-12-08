@@ -9,6 +9,7 @@ import {
   Field,
   Input,
   Select,
+  SplitColumns,
   StatusDot,
   usePersistentState
 } from '@azerxim/sulfur-sdk/ui'
@@ -231,7 +232,7 @@ function Activity({ api, status }) {
   }, [api])
   const clients = status.clients ?? []
   return (
-    <div className="grid shrink-0 grid-cols-[1fr_1.4fr] gap-4">
+    <SplitColumns id="ntp.server.activity" sizes={[1, 1.4]} className="shrink-0">
       <Card id="ntp.server.clients" title={t('ntp.activity.clients', { count: clients.length })}>
         {clients.length ? (
           <table className="w-full text-sm">
@@ -275,7 +276,7 @@ function Activity({ api, status }) {
         }
       >
         {logs.length ? (
-          <div className="max-h-64 overflow-auto font-mono text-xs">
+          <div className="max-h-64 group-data-resized/card:max-h-none overflow-auto font-mono text-xs">
             {logs
               .slice()
               .reverse()
@@ -290,7 +291,7 @@ function Activity({ api, status }) {
           <p className="text-sm text-slate-500">{t('ntp.activity.empty')}</p>
         )}
       </Card>
-    </div>
+    </SplitColumns>
   )
 }
 

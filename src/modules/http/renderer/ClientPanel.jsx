@@ -316,7 +316,7 @@ export default function ClientPanel({ instance, status, serverUrl }) {
                   </tbody>
                 </table>
               </details>
-              <pre className="max-h-96 overflow-auto p-3 font-mono text-xs break-all whitespace-pre-wrap text-slate-200 select-text">
+              <pre className="max-h-96 group-data-resized/card:max-h-none overflow-auto p-3 font-mono text-xs break-all whitespace-pre-wrap text-slate-200 select-text">
                 {pretty(response.body) || '—'}
                 {response.truncated && `\n… ${t('http.client.truncated')}`}
               </pre>

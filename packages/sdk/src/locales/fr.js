@@ -1,5 +1,7 @@
 export default {
   ui: {
+    resizeHeight: 'Glisser pour régler la hauteur (double-clic : hauteur automatique)',
+    resizeWidth: 'Glisser pour régler la largeur (double-clic : largeurs initiales)',
     expand: 'Déplier',
     collapse: 'Réduire',
     close: 'Fermer',

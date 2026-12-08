@@ -153,7 +153,7 @@ export default function VariablesCard({ status, instance, onSelect, tagTable }) 
             ) : form.view === 'tree' ? (
               <TagTree tags={filtered} renderActions={watchButton} />
             ) : (
-              <div className="max-h-96 overflow-auto rounded-md border border-ink-800">
+              <div className="max-h-96 group-data-resized/card:max-h-none overflow-auto rounded-md border border-ink-800">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-ink-900 text-left text-xs text-slate-500">
                     <tr>

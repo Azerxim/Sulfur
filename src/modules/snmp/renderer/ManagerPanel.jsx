@@ -187,7 +187,7 @@ function RequestCard({ api, config, update, onMonitor }) {
               )}
             </div>
             {result.varbinds.length ? (
-              <div className="max-h-96 overflow-auto">
+              <div className="max-h-96 group-data-resized/card:max-h-none overflow-auto">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-ink-900 text-left text-xs text-slate-500">
                     <tr>
@@ -405,7 +405,7 @@ function ReceiverCard({ api, config, update, status, run }) {
         </div>
         <p className="text-xs text-slate-500">{t('snmp.receiver.hint')}</p>
         {traps.length ? (
-          <div className="max-h-96 overflow-auto">
+          <div className="max-h-96 group-data-resized/card:max-h-none overflow-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-ink-900 text-left text-xs text-slate-500">
                 <tr>

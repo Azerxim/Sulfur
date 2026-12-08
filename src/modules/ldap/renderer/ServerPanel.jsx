@@ -9,6 +9,7 @@ import {
   Field,
   Input,
   Select,
+  SplitColumns,
   StatusDot,
   usePersistentState
 } from '@azerxim/sulfur-sdk/ui'
@@ -233,7 +234,7 @@ export default function ServerPanel({ instance, status }) {
           </>
         }
       >
-        <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4">
+        <SplitColumns id="ldap.server.directory" sizes={[2, 1]}>
           <div className="flex flex-col gap-2">
             <textarea
               spellCheck={false}
@@ -265,7 +266,7 @@ export default function ServerPanel({ instance, status }) {
             </div>
             <p className="text-xs text-slate-500">{t('ldap.server.accountsHint')}</p>
           </div>
-        </div>
+        </SplitColumns>
       </Card>
 
       <ServerLog api={api} />

@@ -192,7 +192,7 @@ function Messages({ api, status }) {
           </span>
         </div>
         {shown.length ? (
-          <div className="max-h-[32rem] overflow-auto">
+          <div className="max-h-[32rem] group-data-resized/card:max-h-none overflow-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-ink-900 text-left text-xs text-slate-500">
                 <tr>

@@ -13,7 +13,16 @@ import {
   faPlugCircleBolt,
   faXmark
 } from '@fortawesome/free-solid-svg-icons'
-import { Button, Card, ErrorBanner, Field, Input, StatusDot, usePersistentState } from '@azerxim/sulfur-sdk/ui'
+import {
+  Button,
+  Card,
+  ErrorBanner,
+  Field,
+  Input,
+  SplitColumns,
+  StatusDot,
+  usePersistentState
+} from '@azerxim/sulfur-sdk/ui'
 import { instanceSection } from '@azerxim/sulfur-sdk'
 import { DEFAULT_CLIENT_SECURITY, ROOT_NODES } from '../shared/constants'
 import { opcuaApi } from './api'
@@ -242,7 +251,7 @@ export default function ClientPanel({ instance, status }) {
         </div>
       </Card>
 
-      <div className="grid min-h-[36rem] flex-1 shrink-0 grid-cols-[minmax(260px,1fr)_2fr] gap-4">
+      <SplitColumns id="opcua.client.layout" sizes={[1, 2]} min={260} className="min-h-[36rem] flex-1 shrink-0">
         <Card
           id="opcua.client.tree"
           title={t('opcua.client.addressSpace')}
@@ -471,7 +480,7 @@ export default function ClientPanel({ instance, status }) {
             </div>
           </Card>
         </div>
-      </div>
+      </SplitColumns>
 
       <ChangesCard api={api} onError={setError} />
       <EventsCard api={api} connected={connected} subscribed={!!status.events} onError={setError} />

@@ -18,6 +18,7 @@ import {
   Field,
   Input,
   Select,
+  SplitColumns,
   Tabs,
   usePersistentState,
   useStoredState
@@ -480,7 +481,7 @@ export default function CaView() {
         ) : !authorities.length ? (
           <p className="text-sm text-slate-500">{t('ca.authorities.none')}</p>
         ) : (
-          <div className="grid grid-cols-[minmax(14rem,1fr)_2fr] gap-4">
+          <SplitColumns id="ca.authorities.layout" sizes={[1, 2]} min={224}>
             <div className="flex flex-col gap-1">
               {authorities.map((a) => (
                 <button
@@ -509,7 +510,7 @@ export default function CaView() {
                 setDialog={setDialog}
               />
             )}
-          </div>
+          </SplitColumns>
         )}
         {dialog?.type === 'crl' && selected && <CrlExport authority={selected} onClose={() => setDialog(null)} />}
       </Card>

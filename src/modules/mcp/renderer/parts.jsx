@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCopy, faKey, faPlay, faStop, faTrashCan } from '@fortawesome/free-solid-svg-icons'
-import { Button, Card, CommitInput, ErrorBanner, Field, Input, StatusDot } from '@azerxim/sulfur-sdk/ui'
+import { Button, Card, CommitInput, ErrorBanner, Field, Input, SplitColumns, StatusDot } from '@azerxim/sulfur-sdk/ui'
 import { formatTime } from '@azerxim/sulfur-sdk'
 import { MAX_LOG } from '../shared/constants'
 import { t } from '../shared/i18n'
@@ -164,7 +164,7 @@ export function ActivityCards({ id, api, status }) {
   }, [api])
   const sessions = status.sessions ?? []
   return (
-    <div className="grid shrink-0 grid-cols-[1fr_1.6fr] gap-4">
+    <SplitColumns id={`${id}.activity`} sizes={[1, 1.6]} className="shrink-0">
       <Card id={`${id}.sessions`} title={t('mcp.activity.sessions', { count: sessions.length })}>
         {sessions.length ? (
           <table className="w-full text-sm">
@@ -210,7 +210,7 @@ export function ActivityCards({ id, api, status }) {
         }
       >
         {logs.length ? (
-          <div className="max-h-80 overflow-auto font-mono text-xs">
+          <div className="max-h-80 group-data-resized/card:max-h-none overflow-auto font-mono text-xs">
             {logs
               .slice()
               .reverse()
@@ -222,7 +222,7 @@ export function ActivityCards({ id, api, status }) {
           <p className="text-sm text-slate-500">{t('mcp.activity.empty')}</p>
         )}
       </Card>
-    </div>
+    </SplitColumns>
   )
 }
 

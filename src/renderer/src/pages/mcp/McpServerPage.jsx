@@ -36,7 +36,7 @@ function LogCard({ api }) {
       }
     >
       {logs.length ? (
-        <div className="max-h-80 overflow-auto font-mono text-xs">
+        <div className="max-h-80 group-data-resized/card:max-h-none overflow-auto font-mono text-xs">
           {logs
             .slice()
             .reverse()

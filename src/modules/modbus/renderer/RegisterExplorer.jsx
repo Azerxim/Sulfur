@@ -179,7 +179,7 @@ export default function RegisterExplorer({ api, units, running, wordOrder }) {
           <p className="text-sm text-slate-500">{t('modbus.explorer.notRunning')}</p>
         ) : (
           values && (
-            <div className="max-h-[28rem] overflow-auto rounded-md border border-ink-800">
+            <div className="max-h-[28rem] group-data-resized/card:max-h-none overflow-auto rounded-md border border-ink-800">
               <table className="w-full table-fixed font-mono text-[13px]">
                 <thead className="sticky top-0 z-10 bg-ink-900 text-xs text-slate-500">
                   <tr>

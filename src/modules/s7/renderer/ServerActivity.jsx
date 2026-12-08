@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faTrashCan } from '@fortawesome/free-solid-svg-icons'
-import { Button, Card } from '@azerxim/sulfur-sdk/ui'
+import { Button, Card, SplitColumns } from '@azerxim/sulfur-sdk/ui'
 import { formatTime } from '@azerxim/sulfur-sdk'
 import { t } from '../shared/i18n'
 
@@ -25,7 +25,7 @@ export default function ServerActivity({ api, status }) {
   const shown = logs.slice().reverse()
 
   return (
-    <div className="grid shrink-0 grid-cols-[1fr_1.4fr] gap-4">
+    <SplitColumns id="s7.server.activity" sizes={[1, 1.4]} className="shrink-0">
       <Card id="s7.server.connections" title={t('s7.activity.clients', { count: connections.length })}>
         {connections.length ? (
           <table className="w-full text-sm">
@@ -76,7 +76,7 @@ export default function ServerActivity({ api, status }) {
           </Button>
         }
       >
-        <div className="max-h-64 overflow-auto font-mono text-xs">
+        <div className="max-h-64 group-data-resized/card:max-h-none overflow-auto font-mono text-xs">
           {shown.length ? (
             shown.map((l) => (
               <div key={l.id} className="flex gap-3 border-t border-ink-800 py-1 first:border-t-0">
@@ -89,6 +89,6 @@ export default function ServerActivity({ api, status }) {
           )}
         </div>
       </Card>
-    </div>
+    </SplitColumns>
   )
 }

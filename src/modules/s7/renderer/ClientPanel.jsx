@@ -511,7 +511,7 @@ export default function ClientPanel({ instance, status }) {
                   ✕
                 </button>
               </div>
-              <div className="max-h-72 overflow-auto p-3 font-mono text-xs">
+              <div className="max-h-72 group-data-resized/card:max-h-none overflow-auto p-3 font-mono text-xs">
                 {Array.from({ length: Math.ceil(raw.bytes.length / 16) }, (_, row) => {
                   const slice = raw.bytes.slice(row * 16, row * 16 + 16)
                   return (

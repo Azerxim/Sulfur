@@ -105,7 +105,7 @@ export default function ChangesCard({ api, onError }) {
         </>
       }
     >
-      <div className="h-full max-h-96 overflow-auto">
+      <div className="h-full max-h-96 group-data-resized/card:max-h-none overflow-auto">
         {!shown.length ? (
           <p className="text-sm text-slate-500">{t('opcua.client.noChanges')}</p>
         ) : (

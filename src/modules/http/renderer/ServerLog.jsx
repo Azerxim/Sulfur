@@ -50,7 +50,7 @@ export default function ServerLog({ api }) {
       }
     >
       {shown.length ? (
-        <div className="max-h-96 overflow-auto">
+        <div className="max-h-96 group-data-resized/card:max-h-none overflow-auto">
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-ink-900 text-left text-xs text-slate-500">
               <tr>

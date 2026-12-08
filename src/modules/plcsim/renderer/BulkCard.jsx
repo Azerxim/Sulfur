@@ -632,7 +632,7 @@ export default function BulkCard({ status, instance, onSelect, tagTable }) {
               </button>
             ))}
           </div>
-          <div className="max-h-[32rem] overflow-auto rounded-md border border-ink-800">
+          <div className="max-h-[32rem] group-data-resized/card:max-h-none overflow-auto rounded-md border border-ink-800">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-[1] bg-ink-900 text-left text-xs text-slate-500">
                 <tr>

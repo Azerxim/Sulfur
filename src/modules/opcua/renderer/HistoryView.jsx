@@ -48,7 +48,7 @@ export default function HistoryView({ api, nodeId, onError }) {
         ) : (
           <>
             <span className="text-xs text-slate-500">{t('opcua.client.historyCount', { count: rows.length })}</span>
-            <div className="max-h-64 overflow-auto">
+            <div className="max-h-64 group-data-resized/card:max-h-none overflow-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 bg-ink-900 text-left text-xs text-slate-500">
                   <tr>

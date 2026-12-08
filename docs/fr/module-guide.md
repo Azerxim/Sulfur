@@ -173,6 +173,12 @@ function MyModuleView() {
 - **Composants** (`@azerxim/sulfur-sdk/ui`) : `Button`, `Card`, `Input`, `CommitInput`, `Select`,
   `Field`, `Checkbox`, `Tabs`, `StatusDot`, `ErrorBanner`, `Modal`… Ils suivent le thème et la langue
   de Sulfur.
+- **Espaces redimensionnables** : la hauteur d'une `Card` se règle avec la poignée de son bord bas
+  (double-clic : hauteur automatique), mémorisée par son `id` ; `resizable={false}` la fige. Un
+  contenu qui limite sa hauteur (`max-h-96`) ajoute `group-data-resized/card:max-h-none` pour suivre
+  la section agrandie. `SplitColumns` (`id`, `sizes={[1, 1.4]}`, `min`) place des sections côte à
+  côte, séparées par une poignée qui règle leur largeur (mémorisée, double-clic : proportions
+  initiales).
 - **Page à onglets** : `TabbedPage` (`tabs`, `value`, `onChange`) place la barre d'onglets pleine
   largeur sous l'en-tête du module et le contenu avec les marges standard ; `Tabs` seul reste un
   sélecteur compact pour les choix à l'intérieur d'une carte.

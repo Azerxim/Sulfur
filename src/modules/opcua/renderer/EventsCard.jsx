@@ -82,7 +82,7 @@ export default function EventsCard({ api, connected, subscribed, onError }) {
         </>
       }
     >
-      <div className="h-full max-h-96 overflow-auto">
+      <div className="h-full max-h-96 group-data-resized/card:max-h-none overflow-auto">
         {!events.length ? (
           <p className="text-sm text-slate-500">
             {connected ? t('opcua.client.noEvents') : t('opcua.client.connectToBrowse')}
