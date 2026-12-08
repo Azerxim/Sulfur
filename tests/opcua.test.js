@@ -5,6 +5,9 @@ import { PkiStore } from '@modules/opcua/main/pki'
 import { describeNodeset } from '@modules/opcua/main/nodesets'
 import { EXAMPLE_SERVER_CONFIG, EXAMPLE_SERVER_SECURITY } from '@modules/opcua/shared/constants'
 import { t } from '@modules/opcua/shared/i18n'
+import { liftRootFolder } from '@modules/opcua/shared/folders'
+import { changedFields, flattenValue } from '@modules/opcua/shared/flatten'
+import { migrateOpcuaConfig as migrateConfig } from '@modules/opcua/main/migrate'
 import { errorOf, freePort, sleep, tempDir } from './helpers'
 
 let tmp, serverPki, clientPki, server, client, url
@@ -158,6 +161,7 @@ describe('Modification à chaud des variables', () => {
     const added = {
       id: 'new',
       name: 'Flow',
+      folder: 'Simulation',
       dataType: 'Int32',
       initialValue: 7,
       simulation: 'none',
@@ -177,7 +181,7 @@ describe('Modification à chaud des variables', () => {
     expect((await client.read(nodeId('Flow2'))).dataType).toBe('Double')
 
     expect(await errorOf(() => server.upsertVariable({ ...label, id: 'x', name: 'Counter' }))).toBe(
-      t('opcua.errors.exists', { name: 'Counter' })
+      t('opcua.errors.exists', { name: 'Simulation/Counter' })
     )
 
     server.removeVariable('new')
@@ -189,9 +193,11 @@ describe('Modification à chaud des variables', () => {
   })
 })
 
+/** Variable du dossier Simulation (comme celles de l'exemple), sauf `folder` donné. */
 const variable = (name, extra = {}) => ({
   id: name,
   name,
+  folder: 'Simulation',
   dataType: 'Double',
   initialValue: 0,
   simulation: 'none',
@@ -260,6 +266,144 @@ describe('Tableaux et types structurés', () => {
     expect(new Set(wave).size).toBeGreaterThan(1) // éléments déphasés
   })
 
+  it('gère les structures imbriquées et les tableaux de structures', async () => {
+    const structures = [
+      {
+        id: 'p',
+        name: 'Point',
+        fields: [
+          { name: 'X', dataType: 'Double', array: false },
+          { name: 'Y', dataType: 'Double', array: false }
+        ]
+      },
+      {
+        id: 'm',
+        name: 'Motor',
+        fields: [
+          { name: 'Running', dataType: 'Boolean', array: false },
+          { name: 'Position', dataType: 'Point', array: false },
+          { name: 'Path', dataType: 'Point', array: true }
+        ]
+      }
+    ]
+    await start(
+      {},
+      {
+        structures,
+        variables: [
+          variable('Motor', {
+            dataType: 'Motor',
+            initialValue: '{"Running": true, "Position": {"X": 1, "Y": 2}, "Path": [{"X": 3}]}'
+          }),
+          variable('Points', { dataType: 'Point', arrayLength: 2, initialValue: '[{"X": 5}]' })
+        ],
+        methods: [
+          {
+            id: 'move',
+            name: 'Move',
+            folder: 'Simulation',
+            inputs: [
+              { name: 'Target', dataType: 'Point', array: false },
+              { name: 'Steps', dataType: 'Point', array: true }
+            ],
+            outputs: [
+              { name: 'Target', dataType: 'Point', array: false },
+              { name: 'Steps', dataType: 'Point', array: true }
+            ],
+            behavior: 'echo'
+          }
+        ],
+        alarms: []
+      }
+    )
+    await client.connect(url)
+
+    const motor = await client.read(nodeId('Motor'))
+    expect(motor.dataType).toBe('Motor')
+    expect(motor.value).toEqual({ running: true, position: { x: 1, y: 2 }, path: [{ x: 3, y: 0 }] })
+    await client.write(
+      nodeId('Motor'),
+      JSON.stringify({
+        running: false,
+        position: { x: 7, y: 8 },
+        path: [
+          { x: 1, y: 1 },
+          { x: 2, y: 2 }
+        ]
+      })
+    )
+    expect(server.values().Motor).toEqual({
+      running: false,
+      position: { x: 7, y: 8 },
+      path: [
+        { x: 1, y: 1 },
+        { x: 2, y: 2 }
+      ]
+    })
+
+    const points = await client.read(nodeId('Points'))
+    expect(points.dataType).toBe('Point[]')
+    expect(points.value).toEqual([
+      { x: 5, y: 0 },
+      { x: 0, y: 0 }
+    ])
+    await client.write(nodeId('Points'), '[{"x": 1, "y": 2}, {"x": 3, "y": 4}]')
+    expect(server.values().Points).toEqual([
+      { x: 1, y: 2 },
+      { x: 3, y: 4 }
+    ])
+
+    const move = await client.call(nodeId('Move'), ['{"x": 1, "y": 2}', '[{"x": 3, "y": 4}]'])
+    expect(move.statusCode).toBe('Good')
+    expect(move.outputs.map((o) => o.value)).toEqual([{ x: 1, y: 2 }, [{ x: 3, y: 4 }]])
+  })
+
+  it('simule les champs d’une structure', async () => {
+    const structures = [
+      {
+        id: 'p',
+        name: 'Point',
+        fields: [
+          { name: 'X', dataType: 'Double', array: false },
+          { name: 'Y', dataType: 'Double', array: false },
+          { name: 'Label', dataType: 'String', array: false }
+        ]
+      },
+      {
+        id: 'm',
+        name: 'Motor',
+        fields: [
+          { name: 'Position', dataType: 'Point', array: false },
+          { name: 'Speed', dataType: 'Int32', array: false }
+        ]
+      }
+    ]
+    await start(
+      {},
+      {
+        structures,
+        variables: [
+          variable('Motor', {
+            dataType: 'Motor',
+            initialValue: '{"Position": {"Label": "m1"}}',
+            simulation: 'sine',
+            period: 1000,
+            min: 0,
+            max: 100
+          })
+        ],
+        methods: [],
+        alarms: []
+      }
+    )
+    await sleep(400)
+    const { position, speed } = server.values().Motor
+    expect(position.label).toBe('m1')
+    expect(Number.isInteger(speed)).toBe(true)
+    // Champs déphasés : valeurs différentes au même instant.
+    expect(new Set([position.x, position.y, speed]).size).toBeGreaterThan(1)
+  })
+
   it('refuse un type structuré invalide', async () => {
     const structures = [{ id: 's', name: 'Bad Name', fields: [{ name: 'X', dataType: 'Double' }] }]
     expect(await errorOf(start({}, { structures }))).toBe(t('opcua.errors.invalidName', { name: 'Bad Name' }))
@@ -292,6 +436,186 @@ describe('Valeurs transmises (simulateur, interface)', () => {
   })
 })
 
+describe('Changements des variables surveillées', () => {
+  it('met à plat les champs d’une structure et repère ceux qui changent', () => {
+    const motor = { running: true, position: { x: 1, y: 2 }, path: [{ x: 3 }], tags: ['a'] }
+    expect(flattenValue(motor)).toEqual([
+      { path: '.running', value: true },
+      { path: '.position.x', value: 1 },
+      { path: '.position.y', value: 2 },
+      { path: '.path[0].x', value: 3 },
+      { path: '.tags', value: ['a'] }
+    ])
+    expect(flattenValue(5)).toEqual([{ path: '', value: 5 }])
+    const next = { ...motor, position: { x: 1, y: 7 }, path: [{ x: 3 }, { x: 4 }] }
+    expect(changedFields(motor, next)).toEqual([
+      { path: '.position.y', old: 2, new: 7 },
+      { path: '.path[1].x', old: undefined, new: 4 }
+    ])
+    expect(changedFields(1, 1)).toEqual([])
+    expect(changedFields(1, 2)).toEqual([{ path: '', old: 1, new: 2 }])
+  })
+
+  it('enregistre la valeur initiale puis chaque champ modifié', async () => {
+    const structures = [
+      {
+        id: 'p',
+        name: 'Point',
+        fields: [
+          { name: 'X', dataType: 'Double', array: false },
+          { name: 'Y', dataType: 'Double', array: false }
+        ]
+      }
+    ]
+    await start(
+      {},
+      {
+        structures,
+        variables: [variable('Position', { dataType: 'Point', initialValue: '{"X": 1, "Y": 2}' }), variable('Speed')],
+        methods: [],
+        alarms: []
+      }
+    )
+    await client.connect(url)
+    client.clearChanges()
+    await client.subscribe(nodeId('Position'), 'Simulation/Position')
+    await client.subscribe(nodeId('Speed'), 'Simulation/Speed')
+    await sleep(1000)
+    server.setValue('Position', { X: 1, Y: 5 })
+    server.setValue('Speed', 3)
+    await sleep(1000)
+    const changes = client.changeLog().map((c) => [c.label, c.kind, c.field, c.old, c.new])
+    expect(changes).toEqual([
+      ['Simulation/Position', 'initial', '', null, { x: 1, y: 2 }],
+      ['Simulation/Speed', 'initial', '', null, 0],
+      ['Simulation/Position', 'value', '.y', 2, 5],
+      ['Simulation/Speed', 'value', '', 0, 3]
+    ])
+    expect(client.clearChanges()).toEqual([])
+    expect(client.changeLog()).toEqual([])
+  })
+})
+
+describe('Navigation', () => {
+  it('suit les points de continuation d’un serveur qui découpe ses réponses (S7-1500)', async () => {
+    await start()
+    await client.connect(url)
+    const all = (await client.browse('ns=1;s=Simulation')).map((n) => n.displayName)
+    expect(all.length).toBeGreaterThan(3)
+    // Une seule référence par réponse : les suivantes sont obtenues par BrowseNext.
+    client.session.requestedMaxReferencesPerNode = 1
+    expect((await client.browse('ns=1;s=Simulation')).map((n) => n.displayName)).toEqual(all)
+    const { variables } = await client.folderVariables('ns=1;s=Simulation', 'Simulation', 100)
+    expect(variables.length).toBe(6)
+  })
+})
+
+describe('Sous-dossiers', () => {
+  /** NodeId d'un élément ou d'un dossier placé sous Objects. */
+  const at = (path) => `ns=1;s=${path}`
+  const names = async (id) => (await client.browse(id)).map((n) => n.displayName)
+
+  it('range variables, méthodes et alarmes dans des sous-dossiers créés et retirés à la demande', async () => {
+    await start(
+      {},
+      {
+        variables: [
+          variable('Speed', { folder: 'Line1/Motor', initialValue: 1 }),
+          variable('Speed2', { name: 'Speed', folder: ' Line2 / Motor ', initialValue: 2 }),
+          variable('Level', { folder: 'Line1' })
+        ],
+        methods: [],
+        alarms: [{ id: 'a1', name: 'High', folder: 'Line1/Motor', variable: 'Speed', high: 80 }]
+      }
+    )
+    await client.connect(url)
+    // Même nom dans deux dossiers ; dossier normalisé.
+    expect((await client.read(at('Line1.Motor.Speed'))).value).toBe(1)
+    expect((await client.read(at('Line2.Motor.Speed'))).value).toBe(2)
+    expect(server.status().config.variables.find((v) => v.id === 'Speed2').folder).toBe('Line2/Motor')
+    expect(await names(at('Line1'))).toEqual(expect.arrayContaining(['Motor', 'Level']))
+    expect(await names(at('Line1.Motor'))).toEqual(expect.arrayContaining(['Speed', 'High']))
+
+    // Méthode dans un dossier : la variable du même nom est prise dans son dossier.
+    server.upsertMethod({
+      id: 'm1',
+      name: 'SetSpeed',
+      folder: 'Line2/Motor',
+      inputs: [{ name: 'Speed', dataType: 'Double', array: false }],
+      outputs: [],
+      behavior: 'variables'
+    })
+    await client.call(at('Line2.Motor.SetSpeed'), ['9'])
+    expect((await client.read(at('Line2.Motor.Speed'))).value).toBe(9)
+    expect((await client.read(at('Line1.Motor.Speed'))).value).toBe(1)
+
+    // Variable déplacée : le dossier vidé disparaît.
+    server.removeMethod('m1')
+    server.upsertVariable(variable('Speed2', { name: 'Speed', folder: 'Line3', initialValue: 2 }))
+    expect((await client.read(at('Line3.Speed'))).value).toBe(2)
+    expect(await names('i=85')).toEqual(expect.arrayContaining(['Line1', 'Line3']))
+    expect(await names('i=85')).not.toContain('Line2')
+
+    // Conflits : même nom dans un dossier, nom d'un sous-dossier voisin.
+    expect(await errorOf(() => server.upsertVariable(variable('x', { name: 'Level', folder: 'Line1' })))).toBe(
+      t('opcua.errors.exists', { name: 'Line1/Level' })
+    )
+    expect(await errorOf(() => server.upsertVariable(variable('y', { name: 'Motor', folder: 'Line1' })))).toBe(
+      t('opcua.errors.exists', { name: 'Line1/Motor' })
+    )
+  })
+
+  it('surveille les variables d’un dossier et de ses sous-dossiers', async () => {
+    await start(
+      {},
+      {
+        variables: [
+          variable('A', { folder: 'Line1' }),
+          variable('B', { folder: 'Line1/Motor' }),
+          variable('C', { folder: 'Line1/Motor/Deep' }),
+          variable('D', { folder: 'Line2' })
+        ],
+        methods: [],
+        // Les variables internes d'une alarme (ActiveState…) ne sont pas surveillées.
+        alarms: [{ id: 'a1', name: 'High', folder: 'Line1/Motor', variable: 'B', high: 80 }]
+      }
+    )
+    await client.connect(url)
+    const result = await client.subscribeFolder(at('Line1'), 'Line1')
+    expect(result).toEqual({ added: 3, found: 3, truncated: false })
+    expect(client.status().monitored.sort()).toEqual(
+      [at('Line1.A'), at('Line1.Motor.B'), at('Line1.Motor.Deep.C')].sort()
+    )
+    expect(client.status().labels[at('Line1.Motor.Deep.C')]).toBe('Line1/Motor/Deep/C')
+    expect((await client.folderVariables(at('Line1'), '', 2)).truncated).toBe(true)
+
+    expect(await client.unsubscribeFolder(at('Line1.Motor'))).toEqual({ removed: 2 })
+    expect(client.status().monitored).toEqual([at('Line1.A')])
+  })
+})
+
+describe('Dossier racine d’une version antérieure', () => {
+  it('reprend le dossier racine dans le chemin des éléments, sans changer leurs NodeId', async () => {
+    const legacy = {
+      rootFolder: 'Simulation',
+      variables: [variable('A', { folder: 'Line1' }), variable('B', { folder: '' })]
+    }
+    expect(liftRootFolder(legacy)).toEqual({
+      variables: [variable('A', { folder: 'Simulation/Line1' }), variable('B', { folder: 'Simulation' })]
+    })
+    expect(liftRootFolder(EXAMPLE_SERVER_CONFIG)).toBe(EXAMPLE_SERVER_CONFIG)
+    const config = { instances: [{ id: 's', role: 'server', name: 'S' }], 'server:s': legacy }
+    expect(migrateConfig(config)['server:s']).not.toHaveProperty('rootFolder')
+    expect(migrateConfig(migrateConfig(config))).toEqual(migrateConfig(config))
+
+    // Démarrage avec l'ancienne configuration (pilotage IA, fichier importé) : mêmes NodeId.
+    await start({}, { ...legacy, methods: [], alarms: [] })
+    await client.connect(url)
+    expect((await client.read(nodeId('Line1.A'))).statusCode).toBe('Good')
+    expect((await client.read(nodeId('B'))).statusCode).toBe('Good')
+  })
+})
+
 describe('Méthodes', () => {
   it('appelle des méthodes (variables, écho, échec) et les modifie à chaud', async () => {
     const status = await start()
@@ -311,6 +635,7 @@ describe('Méthodes', () => {
     const echo = {
       id: 'echo',
       name: 'Echo',
+      folder: 'Simulation',
       inputs: [
         { name: 'A', dataType: 'Double', array: false },
         { name: 'B', dataType: 'String', array: true }
@@ -328,7 +653,7 @@ describe('Méthodes', () => {
     expect((await client.call(nodeId('Echo'), ['1', ''])).statusCode).toBe('BadInvalidState')
 
     expect(await errorOf(() => server.upsertMethod({ ...echo, id: 'other', name: 'Label' }))).toBe(
-      t('opcua.errors.exists', { name: 'Label' })
+      t('opcua.errors.exists', { name: 'Simulation/Label' })
     )
     server.removeMethod('echo')
     expect(await errorOf(client.call(nodeId('Echo'), []))).not.toBe('OK')
@@ -359,7 +684,7 @@ describe('Alarmes et événements', () => {
 
     server.raiseEvent({ message: 'Bonjour', severity: 700 })
     const event = await waitFor(() => events.find((e) => e.message === 'Bonjour'))
-    expect(event).toMatchObject({ eventType: 'BaseEventType', severity: 700, sourceName: 'Simulation' })
+    expect(event).toMatchObject({ eventType: 'BaseEventType', severity: 700, sourceName: 'Server' })
 
     server.setValue(temperature.id, 60)
     await waitFor(() => events.filter((e) => e.conditionId === alarm.conditionId && e.active).length > 2)

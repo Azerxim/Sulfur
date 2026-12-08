@@ -1,6 +1,7 @@
 import { instanceSection, instancesPointsApi } from '@azerxim/sulfur-sdk'
 import { DEFAULT_SERVER_CONFIG, NUMERIC_TYPES } from '../shared/constants'
 import { toPlain } from './serialize'
+import { itemPath } from '../shared/folders'
 
 /** Codes d'état proposés pour le défaut « code d'état forcé ». */
 export const FAULT_STATUS_CODES = [
@@ -15,7 +16,7 @@ export const FAULT_STATUS_CODES = [
   'UncertainSensorNotAccurate'
 ]
 
-/** Points d'un serveur : ses variables. */
+/** Points d'un serveur : ses variables, nommées par leur chemin (« Ligne1/Moteur/Vitesse »). */
 export function serverPoints(server, instance, savedConfig = () => ({})) {
   const variables = () =>
     server.status().config?.variables ??
@@ -26,7 +27,7 @@ export function serverPoints(server, instance, savedConfig = () => ({})) {
     points: () =>
       variables().map((v) => ({
         id: v.id,
-        name: v.name,
+        name: itemPath(v),
         dataType: `${v.dataType}${isArray(v) ? '[]' : ''}`,
         numeric: !isArray(v) && (NUMERIC_TYPES.includes(v.dataType) || v.dataType === 'Boolean'),
         writable: true
@@ -38,13 +39,13 @@ export function serverPoints(server, instance, savedConfig = () => ({})) {
   }
 }
 
-/** Points d'un client : nœuds surveillés (identifiant : NodeId). */
+/** Points d'un client : nœuds surveillés (identifiant : NodeId ; nom : chemin parcouru, s'il est connu). */
 export function clientPoints(client) {
   return {
     points: () =>
       client.status().monitored.map((nodeId) => ({
         id: nodeId,
-        name: nodeId,
+        name: client.labels.get(nodeId) ?? nodeId,
         dataType: client.last.get(nodeId)?.dataType ?? null,
         numeric: true,
         writable: true

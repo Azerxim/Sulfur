@@ -18,12 +18,17 @@ const icons = {
   DataType: faFont
 }
 
-function TreeNode({ api, node, depth, selectedId, onSelect }) {
+/**
+ * Nœud de l'arborescence. `path` : chemin depuis les racines (Objects, Types…, exclues), transmis à
+ * `onSelect` pour nommer les nœuds surveillés (« Simulation/Ligne1/Vitesse »).
+ */
+function TreeNode({ api, node, depth, parentPath, selectedId, onSelect }) {
   const [open, setOpen] = useState(false)
   const [children, setChildren] = useState(null)
   const [loading, setLoading] = useState(false)
   const icon = icons[node.nodeClass] ?? faCube
   const leaf = children !== null && children.length === 0
+  const path = depth === 0 ? '' : parentPath ? `${parentPath}/${node.displayName}` : node.displayName
 
   async function toggle() {
     if (!open && children === null) {
@@ -46,7 +51,7 @@ function TreeNode({ api, node, depth, selectedId, onSelect }) {
           selectedId === node.nodeId ? 'bg-sulfur-400/15 text-sulfur-200' : 'text-slate-300 hover:bg-ink-800'
         }`}
         style={{ paddingLeft: depth * 14 + 4 }}
-        onClick={() => onSelect(node)}
+        onClick={() => onSelect({ ...node, path })}
         onDoubleClick={toggle}
       >
         <button
@@ -70,7 +75,15 @@ function TreeNode({ api, node, depth, selectedId, onSelect }) {
       {open && children?.length > 0 && (
         <ul>
           {children.map((c) => (
-            <TreeNode api={api} key={c.nodeId} node={c} depth={depth + 1} selectedId={selectedId} onSelect={onSelect} />
+            <TreeNode
+              api={api}
+              key={c.nodeId}
+              node={c}
+              depth={depth + 1}
+              parentPath={path}
+              selectedId={selectedId}
+              onSelect={onSelect}
+            />
           ))}
         </ul>
       )}

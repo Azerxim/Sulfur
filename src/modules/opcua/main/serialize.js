@@ -10,6 +10,13 @@ export function toPlain(value) {
   if (ArrayBuffer.isView(value)) return Array.from(value, toPlain)
   if (Array.isArray(value)) return value.map(toPlain)
   if (typeof value === 'object') {
+    // Structure non décodée (type inconnu) : son encodage et ses octets.
+    if (value.constructor?.name === 'OpaqueStructure') {
+      return {
+        $encoding: value.nodeId?.toString() ?? null,
+        $bytes: `0x${Buffer.from(value.buffer ?? []).toString('hex')}`
+      }
+    }
     if (typeof value.toJSON === 'function') return value.toJSON()
     return String(value)
   }
@@ -101,8 +108,10 @@ export function coerceArray(raw, dataTypeName, length) {
  * Convertit une saisie (objet ou JSON) en champs d'une structure, typés selon `fields`
  * ([{ name, dataType, array }]). Les clés sont celles de node-opcua (première lettre en minuscule) ;
  * la saisie peut utiliser l'une ou l'autre forme. Les champs absents prennent la valeur par défaut.
+ * `nested(field, value)` convertit les champs d'un type structuré (structures imbriquées) : il retourne
+ * undefined pour un champ d'un type de base.
  */
-export function coerceStruct(raw, fields) {
+export function coerceStruct(raw, fields, nested = () => undefined) {
   let obj = raw
   if (typeof raw === 'string') {
     try {
@@ -118,8 +127,13 @@ export function coerceStruct(raw, fields) {
     fields.map((field) => {
       const key = lowerFirstLetter(field.name)
       const value = obj[key] ?? obj[field.name]
+      const converted = nested(field, value)
+      if (converted !== undefined) return [key, converted]
       if (field.array) return [key, coerceArray(value ?? [], field.dataType)]
       return [key, value === undefined || value === null ? defaultValue(field.dataType) : coerce(value, field.dataType)]
     })
   )
 }
+
+/** Nom d'un champ de structure tel que node-opcua l'expose (première lettre en minuscule). */
+export const fieldKey = (name) => lowerFirstLetter(name)

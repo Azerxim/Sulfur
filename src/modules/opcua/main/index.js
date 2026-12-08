@@ -1,4 +1,4 @@
-import { migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
+import { withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances, hashPassword } from '@azerxim/sulfur-sdk/main'
 import { join } from 'path'
 import { BrowserWindow, dialog, shell } from 'electron'
@@ -9,14 +9,8 @@ import { PkiStore } from './pki'
 import { SimulationServer } from './server'
 import { SimulationClient } from './client'
 import { readNodesetFiles } from './nodesets'
+import { migrateOpcuaConfig as migrateConfig } from './migrate'
 import { createPointsApi } from './points'
-
-/** Instances uniques d'une version antérieure, converties en instances (« Serveur 1 »…). */
-const migrateConfig = (config) =>
-  migrateToInstances(config, {
-    server: { sections: ['server', 'nodesets'], name: `${t('ui.server')} 1` },
-    client: { sections: ['clientEndpoint', 'clientSecurity'], name: `${t('ui.client')} 1` }
-  })
 
 /** Adresse par défaut du panneau client (section `clientEndpoint`). */
 const DEFAULT_ENDPOINT = 'opc.tcp://localhost:4840/UA/Sulfur'
@@ -70,7 +64,8 @@ export const opcuaMainModule = {
             pki.client,
             (status) => emit('status', status),
             (change) => emit('data', change),
-            (event) => emit('event', event)
+            (event) => emit('event', event),
+            (batch) => emit('changes', batch)
           ),
         busy: (client) => client.status().connected,
         dispose: (client) => client.disconnect(),
@@ -113,8 +108,12 @@ export const opcuaMainModule = {
     instances.handle('client', 'browse', (client, nodeId) => client.browse(nodeId))
     instances.handle('client', 'read', (client, nodeId) => client.read(nodeId))
     instances.handle('client', 'write', (client, nodeId, value) => client.write(nodeId, value))
-    instances.handle('client', 'subscribe', (client, nodeId) => client.subscribe(nodeId))
+    instances.handle('client', 'subscribe', (client, nodeId, label) => client.subscribe(nodeId, label))
     instances.handle('client', 'unsubscribe', (client, nodeId) => client.unsubscribe(nodeId))
+    instances.handle('client', 'subscribeFolder', (client, nodeId, label) => client.subscribeFolder(nodeId, label))
+    instances.handle('client', 'unsubscribeFolder', (client, nodeId) => client.unsubscribeFolder(nodeId))
+    instances.handle('client', 'changes', (client) => client.changeLog())
+    instances.handle('client', 'clearChanges', (client) => client.clearChanges())
     instances.handle('client', 'history', (client, nodeId, start, end) => client.history(nodeId, start, end))
     instances.handle('client', 'methodInfo', (client, nodeId) => client.methodInfo(nodeId))
     instances.handle('client', 'call', (client, nodeId, inputs) => client.call(nodeId, inputs))

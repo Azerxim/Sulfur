@@ -3,6 +3,7 @@ import { faPlus, faTrashCan } from '@fortawesome/free-solid-svg-icons'
 import { Button, Card, CommitInput, Select } from '@azerxim/sulfur-sdk/ui'
 import { METHOD_BEHAVIORS, METHOD_FAILURES } from '../shared/constants'
 import FieldsInput from './FieldsInput'
+import { normalizeFolder } from '../shared/folders'
 import { t } from '../shared/i18n'
 
 /** Valeur du sélecteur de comportement : 'echo', 'variables' ou le code d'erreur renvoyé. */
@@ -10,8 +11,18 @@ const behaviorValue = (m) => (m.behavior === 'fail' ? m.statusCode : m.behavior)
 const behaviorPatch = (value) =>
   METHOD_FAILURES.includes(value) ? { behavior: 'fail', statusCode: value } : { behavior: value }
 
-/** Méthodes simulées, appelables par les clients (modifiables à chaud). */
-export default function ServerMethods({ methods, busy, running, duplicates, onAdd, onUpdate, onRemove, onError }) {
+/** Méthodes simulées, appelables par les clients (modifiables à chaud). `duplicates` : ids en conflit. */
+export default function ServerMethods({
+  methods,
+  busy,
+  running,
+  duplicates,
+  argumentTypes,
+  onAdd,
+  onUpdate,
+  onRemove,
+  onError
+}) {
   return (
     <Card
       id="opcua.server.methods"
@@ -32,6 +43,9 @@ export default function ServerMethods({ methods, busy, running, duplicates, onAd
             <thead className="text-left text-xs text-slate-500">
               <tr>
                 <th className="w-44 px-1.5 pb-2 font-medium">{t('ui.name')}</th>
+                <th className="w-40 px-1.5 pb-2 font-medium" title={t('opcua.server.folderHint')}>
+                  {t('opcua.server.folder')}
+                </th>
                 <th className="px-1.5 pb-2 font-medium">{t('opcua.methods.inputs')}</th>
                 <th className="px-1.5 pb-2 font-medium">{t('opcua.methods.outputs')}</th>
                 <th className="w-60 px-1.5 pb-2 font-medium">{t('opcua.methods.behavior')}</th>
@@ -45,14 +59,25 @@ export default function ServerMethods({ methods, busy, running, duplicates, onAd
                     <CommitInput
                       value={m.name}
                       disabled={busy}
-                      className={duplicates.includes(m.name) || !m.name.trim() ? 'border-red-500/60' : ''}
+                      className={duplicates.has(m.id) || !m.name.trim() ? 'border-red-500/60' : ''}
                       onCommit={(name) => onUpdate(m.id, { name: name.trim() })}
+                    />
+                  </td>
+                  <td className="p-1.5">
+                    <CommitInput
+                      value={m.folder ?? ''}
+                      disabled={busy}
+                      placeholder={t('opcua.server.folderPlaceholder')}
+                      title={t('opcua.server.folderHint')}
+                      className={normalizeFolder(m.folder) ? '' : 'border-red-500/60'}
+                      onCommit={(folder) => onUpdate(m.id, { folder: normalizeFolder(folder) })}
                     />
                   </td>
                   {['inputs', 'outputs'].map((key) => (
                     <td key={key} className="p-1.5">
                       <FieldsInput
                         value={m[key]}
+                        types={argumentTypes}
                         disabled={busy}
                         title={t('opcua.methods.argsHint')}
                         placeholder="Value:Double"

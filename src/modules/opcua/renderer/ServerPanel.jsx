@@ -24,10 +24,12 @@ import { getLocale, instanceSection } from '@azerxim/sulfur-sdk'
 import { DATA_TYPES, DEFAULT_SERVER_CONFIG, HISTORY_MAX_VALUES, SIMULATIONS } from '../shared/constants'
 import { opcuaApi } from './api'
 import ServerSecurity, { isSecurityValid } from './ServerSecurity'
-import ServerStructures, { structureProblem } from './ServerStructures'
+import ServerStructures from './ServerStructures'
+import { fieldTypes, structureProblem } from '../shared/structures'
 import ServerMethods from './ServerMethods'
 import ServerAlarms, { canHaveAlarm } from './ServerAlarms'
 import ServerNodesets from './ServerNodesets'
+import { itemPath, nameConflicts, normalizeFolder } from '../shared/folders'
 import { t } from '../shared/i18n'
 
 /** Délai avant d'envoyer au serveur les paramètres modifiés pendant qu'il tourne. */
@@ -36,7 +38,7 @@ const LIVE_DEBOUNCE = 300
 /** Variables affichées par page : un serveur peut en compter des milliers. */
 const PAGE_SIZE = 100
 
-/** Variables, méthodes et alarmes partagent le dossier racine : un nom libre parmi tous. */
+/** Nom libre parmi toutes les variables, méthodes et alarmes, quel que soit leur dossier. */
 function uniqueName(config, prefix) {
   const names = new Set([...config.variables, ...config.methods, ...config.alarms].map((v) => v.name))
   let i = 1
@@ -58,9 +60,11 @@ const newVariable = (config) => ({
   historizing: false
 })
 
+/** Une méthode appartient à un dossier : celui de la première variable, sinon « Methods ». */
 const newMethod = (config) => ({
   id: crypto.randomUUID(),
   name: uniqueName(config, 'Method'),
+  folder: config.variables.find((v) => v.folder)?.folder ?? 'Methods',
   inputs: [{ name: 'Value', dataType: 'Double', array: false }],
   outputs: [{ name: 'Value', dataType: 'Double', array: false }],
   behavior: 'echo',
@@ -93,16 +97,29 @@ const formatValue = (v) => {
   return formatScalar(v)
 }
 
-/** Exemple de saisie pour un type structuré : {"X": 0, "Y": 0}. */
-const structExample = (structure) =>
-  JSON.stringify(
-    Object.fromEntries(
-      (structure?.fields ?? []).map((f) => [
-        f.name,
-        f.array ? [] : f.dataType === 'Boolean' ? false : f.dataType === 'String' ? '' : 0
-      ])
-    )
+/** Valeur d'exemple d'un type structuré, champs imbriqués compris : {"X": 0, "Pos": {"Y": 0}}. */
+function structSample(structure, byName, depth = 0) {
+  return Object.fromEntries(
+    (structure?.fields ?? []).map((f) => {
+      const nested = byName.get(f.dataType)
+      const sample =
+        nested && depth < 4
+          ? structSample(nested, byName, depth + 1)
+          : f.dataType === 'Boolean'
+            ? false
+            : f.dataType === 'String'
+              ? ''
+              : 0
+      return [f.name, f.array ? [] : sample]
+    })
   )
+}
+
+/** Exemple de saisie d'une variable structurée (tableau : « [{…}] »). */
+const structExample = (structure, byName, isArray) => {
+  const sample = JSON.stringify(structSample(structure, byName))
+  return isArray ? `[${sample}]` : sample
+}
 
 /** Valeur courante d'une variable, affichée en direct et modifiable pendant que le serveur tourne. */
 function LiveValue({ variable, value, onSet }) {
@@ -132,15 +149,17 @@ const VariableRow = memo(function VariableRow({
   v,
   structure,
   structureNames,
+  structureByName,
   duplicate,
   value,
   running,
   busy,
   actions
 }) {
-  const isArray = !structure && Number(v.arrayLength) > 0
+  const isArray = Number(v.arrayLength) > 0
+  const example = structure && structExample(structure, structureByName, isArray)
   const valueHint = structure
-    ? t('opcua.server.structValueHint', { example: structExample(structure) })
+    ? t(isArray ? 'opcua.server.structArrayHint' : 'opcua.server.structValueHint', { example })
     : isArray
       ? t('opcua.server.arrayValueHint')
       : undefined
@@ -153,6 +172,16 @@ const VariableRow = memo(function VariableRow({
           title={running ? t('ui.renameRecreates') : undefined}
           className={duplicate || !v.name.trim() ? 'border-red-500/60' : ''}
           onCommit={(name) => actions.update(v.id, { name: name.trim() }, { immediate: true })}
+        />
+      </td>
+      <td className="w-40 p-1.5">
+        <CommitInput
+          value={v.folder ?? ''}
+          disabled={busy}
+          placeholder={t('opcua.server.folderPlaceholder')}
+          title={running ? t('ui.renameRecreates') : t('opcua.server.folderHint')}
+          className={duplicate ? 'border-red-500/60' : ''}
+          onCommit={(folder) => actions.update(v.id, { folder: normalizeFolder(folder) }, { immediate: true })}
         />
       </td>
       <td className="p-1.5">
@@ -182,8 +211,8 @@ const VariableRow = memo(function VariableRow({
         <CommitInput
           type="number"
           min={0}
-          value={structure ? 0 : (v.arrayLength ?? 0)}
-          disabled={busy || !!structure}
+          value={v.arrayLength ?? 0}
+          disabled={busy}
           title={t('opcua.server.arrayLengthHint')}
           onCommit={(raw) =>
             actions.update(v.id, { arrayLength: Math.max(0, Math.floor(Number(raw) || 0)) }, { immediate: true })
@@ -199,15 +228,16 @@ const VariableRow = memo(function VariableRow({
             value={typeof v.initialValue === 'object' ? JSON.stringify(v.initialValue) : String(v.initialValue)}
             disabled={busy}
             title={valueHint}
-            placeholder={structure ? structExample(structure) : undefined}
+            placeholder={example || undefined}
             onChange={(e) => actions.update(v.id, { initialValue: e.target.value })}
           />
         )}
       </td>
       <td className="p-1.5">
         <Select
-          value={structure ? 'none' : v.simulation}
-          disabled={busy || !!structure}
+          value={v.simulation}
+          disabled={busy}
+          title={structure ? t('opcua.server.structSimulationHint') : undefined}
           onChange={(e) => actions.update(v.id, { simulation: e.target.value }, { immediate: true })}
         >
           {SIMULATIONS.map((k) => (
@@ -222,7 +252,7 @@ const VariableRow = memo(function VariableRow({
           <Input
             type="number"
             value={v[key]}
-            disabled={busy || v.simulation === 'none' || !!structure}
+            disabled={busy || v.simulation === 'none'}
             onChange={(e) => actions.update(v.id, { [key]: Number(e.target.value) })}
           />
         </td>
@@ -326,16 +356,25 @@ export default function ServerPanel({ instance, status }) {
 
   const updateVar = (id, patch, options) => updateItem('variables', id, patch, options)
 
-  /** Types structurés (serveur arrêté) : un type renommé l'est aussi dans les variables qui l'utilisent. */
+  /**
+   * Types structurés (serveur arrêté) : un type renommé l'est aussi dans les variables, les champs des
+   * autres types et les arguments des méthodes qui l'utilisent.
+   */
   function changeStructures(structures) {
     const renamed = Object.fromEntries(
       config.structures
         .map((old) => [old.name, structures.find((s) => s.id === old.id)?.name])
         .filter(([before, after]) => after && after !== before)
     )
+    const retype = (item) => (renamed[item.dataType] ? { ...item, dataType: renamed[item.dataType] } : item)
     update({
-      structures,
-      variables: config.variables.map((v) => (renamed[v.dataType] ? { ...v, dataType: renamed[v.dataType] } : v))
+      structures: structures.map((s) => ({ ...s, fields: (s.fields ?? []).map(retype) })),
+      variables: config.variables.map(retype),
+      methods: config.methods.map((m) => ({
+        ...m,
+        inputs: (m.inputs ?? []).map(retype),
+        outputs: (m.outputs ?? []).map(retype)
+      }))
     })
   }
   const setValue = (id, raw) => live(() => api.setValue(id, raw))
@@ -355,26 +394,22 @@ export default function ServerPanel({ instance, status }) {
   const structureNames = useMemo(() => config.structures.map((s) => s.name), [config.structures])
   const structureByName = useMemo(() => new Map(config.structures.map((s) => [s.name, s])), [config.structures])
   const named = [...config.variables, ...config.methods, ...config.alarms]
-  // Noms en double : un seul passage (des milliers de variables).
-  const duplicates = useMemo(() => {
-    const seen = new Set()
-    const twice = new Set()
-    for (const { name } of [...config.variables, ...config.methods, ...config.alarms]) {
-      if (seen.has(name)) twice.add(name)
-      seen.add(name)
-    }
-    return twice
-  }, [config.variables, config.methods, config.alarms])
+  // Éléments en conflit (même nom dans un dossier, ou nom d'un sous-dossier) : identifiants.
+  const duplicates = useMemo(
+    () => nameConflicts([...config.variables, ...config.methods, ...config.alarms]),
+    [config.variables, config.methods, config.alarms]
+  )
   const invalid =
     duplicates.size > 0 ||
     named.some((v) => !v.name.trim()) ||
+    config.methods.some((m) => !normalizeFolder(m.folder)) ||
     config.structures.some((s) => structureProblem(s, config.structures)) ||
     config.variables.some((v) => !DATA_TYPES.includes(v.dataType) && !structureNames.includes(v.dataType)) ||
     !isSecurityValid(config.security)
 
   const query = filter.trim().toLowerCase()
   const filtered = useMemo(
-    () => (query ? config.variables.filter((v) => v.name.toLowerCase().includes(query)) : config.variables),
+    () => (query ? config.variables.filter((v) => itemPath(v).toLowerCase().includes(query)) : config.variables),
     [config.variables, query]
   )
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
@@ -390,6 +425,7 @@ export default function ServerPanel({ instance, status }) {
 
   const headers = [
     [t('ui.name')],
+    [t('opcua.server.folder'), t('opcua.server.folderHint')],
     [t('ui.type')],
     [t('opcua.server.arrayLength'), t('opcua.server.arrayLengthHint')],
     [running ? t('ui.currentValue') : t('ui.initialValue')],
@@ -435,7 +471,7 @@ export default function ServerPanel({ instance, status }) {
         }
       >
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             <Field label={t('opcua.server.port')}>
               <Input
                 type="number"
@@ -449,13 +485,6 @@ export default function ServerPanel({ instance, status }) {
                 value={config.resourcePath}
                 disabled={running || busy}
                 onChange={(e) => update({ resourcePath: e.target.value })}
-              />
-            </Field>
-            <Field label={t('opcua.server.rootFolder')}>
-              <Input
-                value={config.rootFolder}
-                disabled={running || busy}
-                onChange={(e) => update({ rootFolder: e.target.value })}
               />
             </Field>
             <Field label={t('ui.simulationRate')}>
@@ -524,7 +553,13 @@ export default function ServerPanel({ instance, status }) {
             />
             {duplicates.size > 0 && (
               <span className="text-xs text-red-300">
-                {t('opcua.server.duplicates', { names: [...duplicates].slice(0, 5).join(', ') })}
+                {t('opcua.server.duplicates', {
+                  names: named
+                    .filter((v) => duplicates.has(v.id))
+                    .slice(0, 5)
+                    .map(itemPath)
+                    .join(', ')
+                })}
               </span>
             )}
             <span className="ml-auto text-xs text-slate-500">
@@ -574,7 +609,8 @@ export default function ServerPanel({ instance, status }) {
                   v={v}
                   structure={structureByName.get(v.dataType)}
                   structureNames={structureNames}
-                  duplicate={duplicates.has(v.name)}
+                  structureByName={structureByName}
+                  duplicate={duplicates.has(v.id)}
                   value={values[v.id]}
                   running={running}
                   busy={busy}
@@ -591,6 +627,7 @@ export default function ServerPanel({ instance, status }) {
         busy={busy}
         running={running}
         duplicates={duplicates}
+        argumentTypes={fieldTypes(config.structures)}
         onAdd={() => addItem('methods', newMethod(config))}
         onUpdate={(id, patch) => updateItem('methods', id, patch, { immediate: true })}
         onRemove={(id) => removeItem('methods', id)}

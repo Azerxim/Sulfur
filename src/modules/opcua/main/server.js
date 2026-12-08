@@ -20,8 +20,9 @@ import {
   METHOD_FAILURES,
   NUMERIC_TYPES
 } from '../shared/constants'
-import { coerce, coerceArray, coerceStruct, defaultValue, toPlain } from './serialize'
+import { coerce, coerceArray, coerceStruct, defaultValue, fieldKey, parseList, toPlain } from './serialize'
 import { nodesetSources, structuresNodeset, TYPES_NAMESPACE, validateStructures } from './nodesets'
+import { folderSegments, itemPath, liftRootFolder, nameConflicts, nodeKey, normalizeFolder } from '../shared/folders'
 import { hashPassword, isPasswordHash, verifyPassword } from '@azerxim/sulfur-sdk/main'
 import { simulate } from '@azerxim/sulfur-sdk'
 const VALUES_EMIT_INTERVAL = 250
@@ -102,18 +103,27 @@ const sameValue = (a, b) => {
   return a.length === b.length && Array.prototype.every.call(a, (v, i) => v === b[i])
 }
 
+/** Définition au dossier normalisé (« Ligne1/Moteur »), inchangée si elle n'a pas de dossier. */
+const withFolder = (def) => (def.folder === undefined ? def : { ...def, folder: normalizeFolder(def.folder) })
+const sameFolder = (a, b) => normalizeFolder(a.folder) === normalizeFolder(b.folder)
+
+/** Déphasage des champs simulés d'une structure : fraction de période entre deux champs. */
+const FIELD_PHASES = 8
+
 /** Valeur simulée d'une variable String : le nombre généré, en texte. */
 const asText = (v) => (typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v))
 
 /**
- * Serveur OPC UA exposant des variables simulées sous Objects/<rootFolder>, ainsi que des méthodes,
- * des alarmes à seuils et des événements. Variables, méthodes et alarmes peuvent être ajoutées,
+ * Serveur OPC UA exposant des variables simulées sous Objects, ainsi que des méthodes, des alarmes à
+ * seuils et des événements, rangés dans des dossiers facultatifs (`folder`, voir shared/folders.js)
+ * créés à la demande et retirés quand ils se vident. Variables, méthodes et alarmes peuvent être ajoutées,
  * modifiées ou supprimées pendant que le serveur tourne ; les types structurés et les modèles
  * importés (NodeSet2) sont chargés au démarrage.
  */
 export class SimulationServer {
   server = null
-  folder = null
+  /** Dossiers : chemin (segments joints par « . ») -> nœud. */
+  folders = new Map()
   simTimer = null
   emitTimer = null
   t0 = 0
@@ -159,10 +169,13 @@ export class SimulationServer {
    */
   async start(config) {
     if (this.server) throw new Error(t('errors.alreadyStarted'))
-    const { nodesets: imported = [], ...rest } = config
+    // Configuration d'une version antérieure (dossier racine) : chemins complétés.
+    const { nodesets: imported = [], ...rest } = liftRootFolder(config)
     const structures = rest.structures ?? []
-    const names = [...rest.variables, ...(rest.methods ?? []), ...(rest.alarms ?? [])].map((v) => v.name)
-    if (new Set(names).size !== names.length) throw new Error(t('opcua.errors.duplicateNames'))
+    // Même nom dans un même dossier, ou nom d'un sous-dossier voisin : même NodeId.
+    if (nameConflicts([...rest.variables, ...(rest.methods ?? []), ...(rest.alarms ?? [])]).size) {
+      throw new Error(t('opcua.errors.duplicateNames'))
+    }
     validateStructures(structures)
 
     const sources = await nodesetSources(imported)
@@ -203,14 +216,7 @@ export class SimulationServer {
       this.nodesets = imported.map((n) => n.name)
       const typesNs = structures.length ? addressSpace.getNamespace(TYPES_NAMESPACE) : null
       for (const def of structures) this.structures.set(def.name, { def, node: typesNs.findDataType(def.name) })
-      // Le dossier est source d'événements : ils remontent jusqu'à l'objet Server.
-      this.folder = addressSpace.getOwnNamespace().addFolder(addressSpace.rootFolder.objects, {
-        browseName: rest.rootFolder,
-        nodeId: `s=${rest.rootFolder}`,
-        eventSourceOf: addressSpace.rootFolder.objects.server,
-        eventNotifier: 1
-      })
-      const withId = (def) => ({ ...def, id: def.id ?? randomUUID() })
+      const withId = (def) => withFolder({ ...def, id: def.id ?? randomUUID() })
       for (const def of rest.variables) this.createVariable(withId(def))
       for (const def of rest.methods ?? []) this.createMethod(withId(def))
       for (const def of rest.alarms ?? []) this.createAlarm(withId(def))
@@ -251,10 +257,9 @@ export class SimulationServer {
     clearInterval(this.emitTimer)
     this.simTimer = this.emitTimer = null
     this.server = null
-    this.folder = null
     this.nodesets = []
     this.cutApplied = false
-    for (const map of [this.vars, this.methods, this.alarms, this.structures]) map.clear()
+    for (const map of [this.vars, this.methods, this.alarms, this.structures, this.folders]) map.clear()
   }
 
   async disposeCertificateManager() {
@@ -289,14 +294,16 @@ export class SimulationServer {
 
   // --- Modifications à chaud ------------------------------------------------
 
-  /** Variables, méthodes et alarmes partagent le dossier racine : leurs noms doivent être uniques. */
+  /**
+   * Variables, méthodes et alarmes d'un même dossier ont des noms uniques, distincts de ceux de ses
+   * sous-dossiers (même NodeId sinon).
+   */
   checkName(def) {
     if (!def.name?.trim()) throw new Error(t('opcua.errors.emptyName'))
-    for (const map of [this.vars, this.methods, this.alarms]) {
-      for (const [id, item] of map) {
-        if (id !== def.id && item.def.name === def.name) throw new Error(t('opcua.errors.exists', { name: def.name }))
-      }
-    }
+    const others = [this.vars, this.methods, this.alarms].flatMap((map) =>
+      [...map].filter(([id]) => id !== def.id).map(([, item]) => item.def)
+    )
+    if (nameConflicts([...others, def]).has(def.id)) throw new Error(t('opcua.errors.exists', { name: itemPath(def) }))
   }
 
   /**
@@ -304,14 +311,18 @@ export class SimulationServer {
    * d'historisation recrée le nœud (son NodeId peut changer) ; les autres paramètres sont appliqués
    * sans interruption.
    */
-  upsertVariable(def) {
+  upsertVariable(input) {
     this.requireRunning()
+    const def = withFolder(input)
     this.checkName(def)
 
     const entry = this.vars.get(def.id)
     if (!entry) {
       this.createVariable(def)
-    } else if (['name', 'dataType', 'arrayLength', 'historizing'].some((key) => entry.def[key] !== def[key])) {
+    } else if (
+      !sameFolder(entry.def, def) ||
+      ['name', 'dataType', 'arrayLength', 'historizing'].some((key) => entry.def[key] !== def[key])
+    ) {
       this.deleteVariable(def.id)
       this.createVariable(def)
     } else {
@@ -350,9 +361,11 @@ export class SimulationServer {
   }
 
   /** Ajoute ou remplace une méthode (le nœud est recréé). */
-  upsertMethod(def) {
+  upsertMethod(input) {
     this.requireRunning()
+    const def = withFolder(input)
     this.checkName(def)
+    this.checkMethodFolder(def)
     this.deleteMethod(def.id)
     this.createMethod(def)
     return this.changed()
@@ -365,13 +378,15 @@ export class SimulationServer {
   }
 
   /** Ajoute ou met à jour une alarme : un changement de seuil est appliqué sans recréer l'alarme. */
-  upsertAlarm(def) {
+  upsertAlarm(input) {
     this.requireRunning()
+    const def = withFolder(input)
     this.checkName(def)
     const entry = this.alarms.get(def.id)
     const sameShape =
       entry?.node &&
       entry.def.name === def.name &&
+      sameFolder(entry.def, def) &&
       entry.def.variable === def.variable &&
       definedLimits(entry.def).join() === definedLimits(def).join()
     if (sameShape) {
@@ -391,11 +406,11 @@ export class SimulationServer {
     return this.changed()
   }
 
-  /** Émet un événement (BaseEventType) depuis le dossier racine. */
+  /** Émet un événement (BaseEventType) depuis l'objet Server. */
   raiseEvent({ message = '', severity = 500 } = {}) {
     this.requireRunning()
     const level = Math.min(1000, Math.max(1, Math.round(Number(severity) || 500)))
-    this.folder.raiseEvent('BaseEventType', {
+    this.serverObject().raiseEvent('BaseEventType', {
       message: { dataType: DataType.LocalizedText, value: { text: String(message) } },
       severity: { dataType: DataType.UInt16, value: level }
     })
@@ -460,30 +475,124 @@ export class SimulationServer {
   // --- Interne ----------------------------------------------------------------
 
   changed() {
+    this.pruneFolders()
     this.syncConfig()
     this.onStatus(this.status())
     return this.status()
   }
 
-  nodeId(name) {
-    return `s=${this.config.rootFolder}.${name}`
+  /** NodeId d'un élément : `s=<dossiers…>.<nom>`. */
+  nodeId(def) {
+    return `s=${nodeKey([...folderSegments(def.folder), def.name])}`
   }
 
-  /** Convertit une saisie vers la valeur attendue par la variable (scalaire, tableau ou structure). */
+  objectsFolder() {
+    return this.server.engine.addressSpace.rootFolder.objects
+  }
+
+  /** Objet Server : source des événements, vers laquelle remontent ceux des dossiers. */
+  serverObject() {
+    return this.objectsFolder().server
+  }
+
+  /** Rattachement d'un élément à son dossier ; sous Objects, seule la référence Organizes est admise. */
+  parentOf(folder) {
+    return folderSegments(folder).length
+      ? { componentOf: this.folderNode(folder) }
+      : { organizedBy: this.objectsFolder() }
+  }
+
+  /** Source des événements d'un élément (alarmes) : son dossier, ou l'objet Server hors dossier. */
+  eventSource(folder) {
+    return folderSegments(folder).length ? this.folderNode(folder) : this.serverObject()
+  }
+
+  /**
+   * Dossier d'un élément, créé au besoin avec ses parents (Objects sans `folder`). Chaque dossier est
+   * source d'événements de son parent : ceux de ses alarmes remontent jusqu'à l'objet Server.
+   */
+  folderNode(folder) {
+    const namespace = this.server.engine.addressSpace.getOwnNamespace()
+    const segments = folderSegments(folder)
+    let parent = this.objectsFolder()
+    for (let i = 1; i <= segments.length; i++) {
+      const key = nodeKey(segments.slice(0, i))
+      let node = this.folders.get(key)
+      if (!node) {
+        node = namespace.addFolder(parent, {
+          browseName: segments[i - 1],
+          nodeId: `s=${key}`,
+          eventSourceOf: i === 1 ? this.serverObject() : parent,
+          eventNotifier: 1
+        })
+        this.folders.set(key, node)
+      }
+      parent = node
+    }
+    return parent
+  }
+
+  /** Retire les sous-dossiers qui ne contiennent plus aucun élément (les plus profonds d'abord). */
+  pruneFolders() {
+    const used = new Set()
+    for (const map of [this.vars, this.methods, this.alarms]) {
+      for (const { def } of map.values()) {
+        const segments = folderSegments(def.folder)
+        for (let i = 1; i <= segments.length; i++) used.add(nodeKey(segments.slice(0, i)))
+      }
+    }
+    // Un sous-dossier a un chemin plus long que son parent : il est retiré avant lui.
+    for (const key of [...this.folders.keys()].sort((a, b) => b.length - a.length)) {
+      if (used.has(key)) continue
+      this.server.engine.addressSpace.deleteNode(this.folders.get(key))
+      this.folders.delete(key)
+    }
+  }
+
+  /**
+   * Convertit une saisie vers la valeur attendue par la variable : scalaire, tableau, structure
+   * (champs imbriqués compris) ou tableau de structures (saisie JSON « [{…}, {…}] »).
+   */
   coerceFor(def, raw) {
     const struct = this.structures.get(def.dataType)
-    if (struct) {
-      return this.server.engine.addressSpace.constructExtensionObject(struct.node, coerceStruct(raw, struct.def.fields))
-    }
     const length = arrayLength(def)
+    if (struct) {
+      if (!length) return this.structValue(struct, raw)
+      const items = parseList(raw ?? [])
+      return Array.from({ length }, (_, i) => this.structValue(struct, items[i] ?? {}))
+    }
     return length ? coerceArray(raw, def.dataType, length) : coerce(raw, def.dataType)
+  }
+
+  /** Structure (ExtensionObject) d'un type structuré, ses champs structurés construits de même. */
+  structValue(struct, raw) {
+    const fields = coerceStruct(raw ?? {}, struct.def.fields, (field, value) => {
+      const nested = this.structures.get(field.dataType)
+      if (!nested) return undefined
+      return field.array
+        ? parseList(value ?? []).map((item) => this.structValue(nested, item))
+        : this.structValue(nested, value ?? {})
+    })
+    return this.server.engine.addressSpace.constructExtensionObject(struct.node, fields)
+  }
+
+  /** Valeur d'un argument de méthode ou d'une sortie : type de base ou structuré, tableau ou non. */
+  argumentValue(arg, raw) {
+    const struct = this.structures.get(arg.dataType)
+    if (struct) {
+      return arg.array
+        ? parseList(raw ?? []).map((item) => this.structValue(struct, item))
+        : this.structValue(struct, raw ?? {})
+    }
+    if (arg.array) return coerceArray(raw ?? [], arg.dataType)
+    return raw === undefined || raw === null ? defaultValue(arg.dataType) : coerce(raw, arg.dataType)
   }
 
   variantOf(def, value) {
     const struct = this.structures.has(def.dataType)
     return new Variant({
       dataType: struct ? DataType.ExtensionObject : DataType[def.dataType],
-      arrayType: !struct && arrayLength(def) ? VariantArrayType.Array : VariantArrayType.Scalar,
+      arrayType: arrayLength(def) ? VariantArrayType.Array : VariantArrayType.Scalar,
       value
     })
   }
@@ -499,14 +608,14 @@ export class SimulationServer {
     if (!struct && !DATA_TYPES.includes(def.dataType)) {
       throw new Error(t('opcua.errors.unknownType', { type: def.dataType }))
     }
-    const length = struct ? 0 : arrayLength(def)
+    const length = arrayLength(def)
     const addressSpace = this.server.engine.addressSpace
     const entry = { def, value: this.coerceFor(def, def.initialValue), node: null }
 
     entry.node = addressSpace.getOwnNamespace().addVariable({
-      componentOf: this.folder,
+      ...this.parentOf(def.folder),
       browseName: def.name,
-      nodeId: this.nodeId(def.name),
+      nodeId: this.nodeId(def),
       dataType: struct ? struct.node : def.dataType,
       valueRank: length ? 1 : -1,
       arrayDimensions: length ? [length] : undefined,
@@ -533,21 +642,29 @@ export class SimulationServer {
     this.valuesDirty = true
   }
 
+  /** Une méthode appartient à un objet : elle ne peut pas être placée directement sous Objects. */
+  checkMethodFolder(def) {
+    if (!folderSegments(def.folder).length) throw new Error(t('opcua.errors.methodFolder', { name: def.name }))
+  }
+
   createMethod(def) {
+    this.checkMethodFolder(def)
+    // Argument d'un type de base ou d'un type structuré du serveur.
     const argument = (a) => {
-      if (!a.name || !DATA_TYPES.includes(a.dataType))
+      const struct = this.structures.get(a.dataType)
+      if (!a.name || (!struct && !DATA_TYPES.includes(a.dataType)))
         throw new Error(t('opcua.errors.invalidArgument', { name: def.name }))
       return {
         name: a.name,
-        dataType: DataType[a.dataType],
+        dataType: struct ? struct.node.nodeId : DataType[a.dataType],
         valueRank: a.array ? 1 : -1,
         ...(a.array ? { arrayDimensions: [0] } : {})
       }
     }
     const entry = { def, node: null }
-    entry.node = this.server.engine.addressSpace.getOwnNamespace().addMethod(this.folder, {
+    entry.node = this.server.engine.addressSpace.getOwnNamespace().addMethod(this.folderNode(def.folder), {
       browseName: def.name,
-      nodeId: this.nodeId(def.name),
+      nodeId: this.nodeId(def),
       inputArguments: (def.inputs ?? []).map(argument),
       outputArguments: (def.outputs ?? []).map(argument)
     })
@@ -576,7 +693,11 @@ export class SimulationServer {
       return { statusCode: StatusCodes[code] }
     }
     const args = Object.fromEntries((def.inputs ?? []).map((a, i) => [a.name, inputs[i]?.value]))
-    const variable = (name) => [...this.vars.values()].find((v) => v.def.name === name)
+    // Variable du même nom, de préférence dans le dossier de la méthode.
+    const variable = (name) => {
+      const found = [...this.vars.values()].filter((v) => v.def.name === name)
+      return found.find((v) => sameFolder(v.def, def)) ?? found[0]
+    }
 
     if (def.behavior === 'variables') {
       try {
@@ -592,13 +713,9 @@ export class SimulationServer {
     try {
       const outputArguments = (def.outputs ?? []).map((out, i) => {
         const raw = def.behavior === 'echo' ? inputs[i]?.value : (variable(out.name)?.value ?? args[out.name])
-        const value = out.array
-          ? coerceArray(raw ?? [], out.dataType)
-          : raw === undefined || raw === null
-            ? defaultValue(out.dataType)
-            : coerce(raw, out.dataType)
+        const value = this.argumentValue(out, raw)
         return {
-          dataType: DataType[out.dataType],
+          dataType: this.structures.has(out.dataType) ? DataType.ExtensionObject : DataType[out.dataType],
           arrayType: out.array ? VariantArrayType.Array : VariantArrayType.Scalar,
           value
         }
@@ -621,11 +738,11 @@ export class SimulationServer {
       .getOwnNamespace()
       .instantiateExclusiveLimitAlarm('ExclusiveLimitAlarmType', {
         browseName: def.name,
-        nodeId: this.nodeId(def.name),
+        nodeId: this.nodeId(def),
         conditionName: def.name,
-        componentOf: this.folder,
-        conditionSource: this.folder,
-        conditionOf: this.folder,
+        ...this.parentOf(def.folder),
+        conditionSource: this.eventSource(def.folder),
+        conditionOf: this.eventSource(def.folder),
         inputNode: input.node,
         ...Object.fromEntries(limits.map((key) => [`${key}Limit`, limitValue(def[key])]))
       })
@@ -656,6 +773,33 @@ export class SimulationServer {
     this.config = { ...this.config, variables: defs(this.vars), methods: defs(this.methods), alarms: defs(this.alarms) }
   }
 
+  /**
+   * Prochaine valeur simulée d'une variable structurée (ou d'un tableau de structures) : le générateur
+   * de la variable s'applique à chaque champ numérique, déphasé d'un champ à l'autre ; les champs
+   * booléens basculent toutes les `period` ms ; les autres restent inchangés. Champs imbriqués compris.
+   */
+  simulateStruct(def, struct, value, elapsed, dt) {
+    const period = Number(def.period) || 1000
+    let index = 0
+    const leaf = (dataType, current) => {
+      const t = elapsed + (index++ * period) / FIELD_PHASES
+      if (NUMERIC_TYPES.includes(dataType)) return simulate({ ...def, dataType }, current, t, dt)
+      if (dataType === 'Boolean') return simulate({ ...def, simulation: 'toggle', dataType }, current, t, dt)
+      return current
+    }
+    const fieldsOf = (structure, obj) =>
+      Object.fromEntries(
+        structure.def.fields.map((field) => {
+          const key = fieldKey(field.name)
+          const nested = this.structures.get(field.dataType)
+          const one = (current) => (nested ? fieldsOf(nested, current ?? {}) : leaf(field.dataType, current))
+          return [key, field.array ? (obj?.[key] ?? []).map(one) : one(obj?.[key])]
+        })
+      )
+    const plain = toPlain(value)
+    return Array.isArray(plain) ? plain.map((item) => fieldsOf(struct, item)) : fieldsOf(struct, plain)
+  }
+
   startSimulation() {
     clearInterval(this.simTimer)
     const dt = Number(this.config.updateRate) || 100
@@ -663,7 +807,16 @@ export class SimulationServer {
       const elapsed = Date.now() - this.t0
       for (const entry of this.vars.values()) {
         const { def } = entry
-        if (def.simulation === 'none' || this.structures.has(def.dataType) || this.fault('freeze', def.id)) continue
+        if (def.simulation === 'none' || this.fault('freeze', def.id)) continue
+        const struct = this.structures.get(def.dataType)
+        if (struct) {
+          try {
+            this.assign(entry, this.simulateStruct(def, struct, entry.value, elapsed, dt))
+          } catch {
+            // valeur hors du type : ce pas est ignoré
+          }
+          continue
+        }
         const step = (current, t) => {
           const v = simulate(def, current, t, dt)
           return def.dataType === 'String' ? asText(v) : v

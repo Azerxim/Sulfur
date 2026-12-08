@@ -2,8 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faArrowsRotate,
+  faChevronDown,
+  faChevronRight,
   faEye,
   faEyeSlash,
+  faFolderMinus,
+  faFolderPlus,
   faPaperPlane,
   faPlug,
   faPlugCircleBolt,
@@ -18,6 +22,10 @@ import ClientSecurity from './ClientSecurity'
 import MethodCall from './MethodCall'
 import HistoryView from './HistoryView'
 import EventsCard from './EventsCard'
+import StructEditor, { isStructured } from './StructEditor'
+import CopyButton from './CopyButton'
+import ChangesCard from './ChangesCard'
+import { flattenValue, hasFields } from '../shared/flatten'
 import { t } from '../shared/i18n'
 import { formatTime, formatValue } from './format'
 
@@ -42,8 +50,20 @@ export default function ClientPanel({ instance, status }) {
   const [selected, setSelected] = useState(null)
   const [details, setDetails] = useState(null)
   const [writeValue, setWriteValue] = useState('')
+  /** Valeur structurée en cours d'édition champ par champ (null si la valeur n'est pas structurée). */
+  const [structDraft, setStructDraft] = useState(null)
   const [live, setLive] = useState({})
+  /** Variables structurées surveillées dont les champs sont repliés (dépliés par défaut). */
+  const [collapsed, setCollapsed] = useState(() => new Set())
+  const toggleFields = (nodeId) =>
+    setCollapsed((c) => {
+      const next = new Set(c)
+      if (!next.delete(nodeId)) next.add(nodeId)
+      return next
+    })
   const [treeKey, setTreeKey] = useState(0)
+  /** Résultat de la dernière surveillance d'un dossier (nombre de variables, liste tronquée). */
+  const [folderInfo, setFolderInfo] = useState(null)
   const connected = status.connected
 
   useEffect(
@@ -74,28 +94,89 @@ export default function ClientPanel({ instance, status }) {
   async function select(node) {
     setSelected(node)
     setDetails(null)
+    setFolderInfo(null)
     if (node.nodeClass !== 'Variable') return
     const d = await run(() => api.read(node.nodeId))
     if (d) {
       setDetails(d)
       setWriteValue(formatValue(d.value))
+      setStructDraft(isStructured(d.value) ? d.value : null)
     }
   }
 
   const refresh = () => select(selected)
   const write = () =>
     run(async () => {
-      await api.write(selected.nodeId, writeValue)
-      setDetails(await api.read(selected.nodeId))
+      await api.write(selected.nodeId, structDraft !== null ? JSON.stringify(structDraft) : writeValue)
+      const d = await api.read(selected.nodeId)
+      setDetails(d)
+      if (structDraft !== null && isStructured(d.value)) setStructDraft(d.value)
     })
 
+  /**
+   * Informations du nœud sélectionné : libellé, texte affiché, texte copié (valeur structurée en JSON
+   * indenté, horodatage complet ISO 8601) et style.
+   */
+  const nodeInfo = !selected
+    ? []
+    : [
+        { label: 'NodeId', shown: selected.nodeId, className: 'font-mono text-slate-200' },
+        { label: 'BrowseName', shown: selected.browseName, className: 'font-mono text-slate-200' },
+        selected.path && { label: t('opcua.client.path'), shown: selected.path, className: 'font-mono text-slate-200' },
+        { label: 'DisplayName', shown: selected.displayName, className: 'text-slate-200' },
+        { label: t('opcua.client.nodeClass'), shown: selected.nodeClass, className: 'text-slate-200' },
+        ...(details
+          ? [
+              {
+                label: t('ui.value'),
+                shown: formatValue(details.value),
+                copy:
+                  details.value !== null && typeof details.value === 'object'
+                    ? JSON.stringify(details.value, null, 2)
+                    : formatValue(details.value),
+                className: 'font-mono text-sulfur-300'
+              },
+              { label: t('ui.type'), shown: details.dataType, className: 'text-slate-200' },
+              { label: t('ui.status'), shown: details.statusCode, className: 'text-slate-200' },
+              {
+                label: t('ui.timestamp'),
+                shown: formatTime(details.sourceTimestamp),
+                copy: details.sourceTimestamp ?? '',
+                className: 'text-slate-200'
+              },
+              details.description && {
+                label: t('opcua.client.description'),
+                shown: details.description,
+                className: 'text-slate-200'
+              }
+            ]
+          : [])
+      ]
+        .filter(Boolean)
+        .map((row) => ({ ...row, copy: row.copy ?? String(row.shown ?? '') }))
+  /** Toutes les informations, une ligne « libellé : valeur » chacune. */
+  const allInfo = () => nodeInfo.map((row) => `${row.label}: ${row.copy}`).join('\n')
+
   const isMonitored = selected && status.monitored?.includes(selected.nodeId)
+  const labelOf = (node) => node.path || node.displayName
   const toggleMonitor = () =>
     run(() =>
       isMonitored
         ? api.unsubscribe(selected.nodeId).then(() => dropLive(selected.nodeId))
-        : api.subscribe(selected.nodeId)
+        : api.subscribe(selected.nodeId, labelOf(selected))
     )
+  const isFolder = selected?.nodeClass === 'Object'
+  /** Variables du dossier sélectionné et de ses sous-dossiers. */
+  const monitorFolder = () =>
+    run(async () => setFolderInfo(await api.subscribeFolder(selected.nodeId, labelOf(selected))))
+  const unmonitorFolder = () =>
+    run(async () => {
+      const before = new Set(status.monitored)
+      const { removed } = await api.unsubscribeFolder(selected.nodeId)
+      setFolderInfo({ removed })
+      const { monitored } = await api.status()
+      for (const nodeId of before) if (!monitored.includes(nodeId)) dropLive(nodeId)
+    })
   const dropLive = (nodeId) =>
     setLive((l) => {
       const { [nodeId]: _, ...rest } = l
@@ -191,48 +272,87 @@ export default function ClientPanel({ instance, status }) {
             id="opcua.client.node"
             title={t('opcua.client.selectedNode')}
             actions={
-              details && (
+              (isFolder && connected && (
                 <>
-                  <Button variant="ghost" size="sm" onClick={refresh}>
-                    <FontAwesomeIcon icon={faArrowsRotate} className="size-3.5" /> {t('opcua.client.read')}
+                  <CopyButton text={allInfo} label={t('opcua.client.copyAll')} title={t('opcua.client.copyAllHint')} />
+                  <Button variant="ghost" size="sm" disabled={busy} onClick={unmonitorFolder}>
+                    <FontAwesomeIcon icon={faFolderMinus} className="size-3.5" /> {t('opcua.client.unmonitorFolder')}
                   </Button>
-                  <Button size="sm" onClick={toggleMonitor}>
-                    {isMonitored ? (
-                      <FontAwesomeIcon icon={faEyeSlash} className="size-3.5" />
-                    ) : (
-                      <FontAwesomeIcon icon={faEye} className="size-3.5" />
-                    )}
-                    {isMonitored ? t('opcua.client.unmonitor') : t('opcua.client.monitor')}
+                  <Button size="sm" disabled={busy} title={t('opcua.client.monitorFolderHint')} onClick={monitorFolder}>
+                    <FontAwesomeIcon icon={faFolderPlus} className="size-3.5" /> {t('opcua.client.monitorFolder')}
                   </Button>
                 </>
-              )
+              )) ||
+              (selected && (
+                <>
+                  <CopyButton text={allInfo} label={t('opcua.client.copyAll')} title={t('opcua.client.copyAllHint')} />
+                  {details && (
+                    <Button variant="ghost" size="sm" onClick={refresh}>
+                      <FontAwesomeIcon icon={faArrowsRotate} className="size-3.5" /> {t('opcua.client.read')}
+                    </Button>
+                  )}
+                  {details && (
+                    <Button size="sm" onClick={toggleMonitor}>
+                      {isMonitored ? (
+                        <FontAwesomeIcon icon={faEyeSlash} className="size-3.5" />
+                      ) : (
+                        <FontAwesomeIcon icon={faEye} className="size-3.5" />
+                      )}
+                      {isMonitored ? t('opcua.client.unmonitor') : t('opcua.client.monitor')}
+                    </Button>
+                  )}
+                </>
+              ))
             }
           >
             {!selected ? (
               <p className="text-sm text-slate-500">{t('opcua.client.selectNode')}</p>
             ) : (
               <div className="flex h-full flex-col gap-4 overflow-auto">
-                <dl className="grid grid-cols-[120px_1fr] gap-x-4 gap-y-1.5 text-sm">
-                  <dt className="text-slate-500">NodeId</dt>
-                  <dd className="font-mono break-all text-slate-200">{selected.nodeId}</dd>
-                  <dt className="text-slate-500">BrowseName</dt>
-                  <dd className="font-mono text-slate-200">{selected.browseName}</dd>
-                  <dt className="text-slate-500">{t('opcua.client.nodeClass')}</dt>
-                  <dd className="text-slate-200">{selected.nodeClass}</dd>
-                  {details && (
-                    <>
-                      <dt className="text-slate-500">{t('ui.value')}</dt>
-                      <dd className="font-mono break-all text-sulfur-300">{formatValue(details.value)}</dd>
-                      <dt className="text-slate-500">{t('ui.type')}</dt>
-                      <dd className="text-slate-200">{details.dataType}</dd>
-                      <dt className="text-slate-500">{t('ui.status')}</dt>
-                      <dd className="text-slate-200">{details.statusCode}</dd>
-                      <dt className="text-slate-500">{t('ui.timestamp')}</dt>
-                      <dd className="text-slate-200">{formatTime(details.sourceTimestamp)}</dd>
-                    </>
-                  )}
+                <dl className="grid grid-cols-[120px_1fr_auto] items-start gap-x-4 gap-y-0.5 text-sm">
+                  {nodeInfo.map(({ label, shown, copy, className }) => (
+                    <div key={label} className="group contents">
+                      <dt className="py-1 text-slate-500">{label}</dt>
+                      <dd className={`py-1 break-all select-text ${className}`}>{shown}</dd>
+                      <dd>
+                        <CopyButton
+                          text={copy}
+                          title={t('opcua.client.copyField', { field: label })}
+                          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                        />
+                      </dd>
+                    </div>
+                  ))}
                 </dl>
-                {details?.writable && (
+                {folderInfo && (
+                  <p className="text-xs text-slate-400">
+                    {folderInfo.removed !== undefined
+                      ? t('opcua.client.folderRemoved', { count: folderInfo.removed })
+                      : t('opcua.client.folderAdded', { count: folderInfo.added, found: folderInfo.found })}
+                    {folderInfo.truncated && ` ${t('opcua.client.folderTruncated', { max: folderInfo.found })}`}
+                  </p>
+                )}
+                {details?.structureError && (
+                  <p className="text-xs text-amber-400">
+                    {details.structureError}
+                    {details.members && ` ${t('opcua.client.structMembers')}`}
+                  </p>
+                )}
+                {details?.writable && structDraft !== null && (
+                  <div className="flex flex-col gap-2">
+                    <span className="text-xs text-slate-400">{t('opcua.client.structEdit')}</span>
+                    <StructEditor value={structDraft} onChange={setStructDraft} disabled={busy} />
+                    <div className="flex gap-2">
+                      <Button variant="primary" disabled={busy} onClick={write}>
+                        <FontAwesomeIcon icon={faPaperPlane} className="size-4" /> {t('opcua.client.write')}
+                      </Button>
+                      <Button disabled={busy} onClick={() => setStructDraft(details.value)}>
+                        {t('opcua.client.structReset')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {details?.writable && structDraft === null && (
                   <div className="flex items-end gap-2">
                     <Field label={t('opcua.client.newValue')} className="flex-1">
                       <Input
@@ -269,7 +389,7 @@ export default function ClientPanel({ instance, status }) {
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-slate-500">
                     <tr>
-                      <th className="pb-2 font-medium">NodeId</th>
+                      <th className="pb-2 font-medium">{t('opcua.client.node')}</th>
                       <th className="pb-2 font-medium">{t('ui.value')}</th>
                       <th className="pb-2 font-medium">{t('ui.status')}</th>
                       <th className="pb-2 font-medium">{t('ui.timestamp')}</th>
@@ -279,10 +399,39 @@ export default function ClientPanel({ instance, status }) {
                   <tbody className="font-mono text-[13px]">
                     {status.monitored.map((nodeId) => {
                       const d = live[nodeId] ?? {}
-                      return (
-                        <tr key={nodeId} className="border-t border-ink-800">
-                          <td className="py-1.5 pr-3 text-slate-300">{nodeId}</td>
-                          <td className="py-1.5 pr-3 text-sulfur-300 tabular-nums">{formatValue(d.value)}</td>
+                      // Structure : une ligne par champ (sous-structures et tableaux de structures à plat).
+                      const fields = hasFields(d.value) ? flattenValue(d.value) : null
+                      const open = fields && !collapsed.has(nodeId)
+                      return [
+                        <tr key={nodeId} className="group border-t border-ink-800">
+                          <td className="py-1.5 pr-3 break-all text-slate-300" title={nodeId}>
+                            {fields && (
+                              <button
+                                type="button"
+                                className="mr-1 inline-grid size-4 place-items-center align-middle text-slate-500 hover:text-slate-200"
+                                aria-expanded={open}
+                                title={open ? t('opcua.client.hideFields') : t('opcua.client.showFields')}
+                                onClick={() => toggleFields(nodeId)}
+                              >
+                                <FontAwesomeIcon icon={open ? faChevronDown : faChevronRight} className="size-3" />
+                              </button>
+                            )}
+                            {status.labels?.[nodeId] ?? nodeId}
+                            <CopyButton
+                              text={nodeId}
+                              title={t('opcua.client.copyField', { field: 'NodeId' })}
+                              className="ml-1 size-6! align-middle opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                            />
+                          </td>
+                          <td className="py-1.5 pr-3 text-sulfur-300 tabular-nums">
+                            {fields ? (
+                              <span className="text-xs text-slate-500">
+                                {t('opcua.client.fieldCount', { count: fields.length })}
+                              </span>
+                            ) : (
+                              formatValue(d.value)
+                            )}
+                          </td>
                           <td className="py-1.5 pr-3 text-slate-400">{d.statusCode ?? '—'}</td>
                           <td className="py-1.5 pr-3 text-slate-400 tabular-nums">{formatTime(d.sourceTimestamp)}</td>
                           <td className="py-1.5 text-right">
@@ -295,8 +444,26 @@ export default function ClientPanel({ instance, status }) {
                               <FontAwesomeIcon icon={faXmark} className="size-3.5" />
                             </Button>
                           </td>
-                        </tr>
-                      )
+                        </tr>,
+                        ...(open
+                          ? fields.map((field) => (
+                              <tr key={`${nodeId}${field.path}`} className="group/field text-xs">
+                                <td className="py-0.5 pr-3 pl-6 break-all text-slate-400">
+                                  <span className="border-l border-ink-700 pl-2">{field.path}</span>
+                                </td>
+                                <td className="py-0.5 pr-3 break-all text-sulfur-300 tabular-nums" colSpan={3}>
+                                  {formatValue(field.value)}
+                                  <CopyButton
+                                    text={formatValue(field.value)}
+                                    title={t('opcua.client.copyField', { field: field.path })}
+                                    className="ml-1 size-5! align-middle opacity-0 group-hover/field:opacity-100 focus-visible:opacity-100"
+                                  />
+                                </td>
+                                <td />
+                              </tr>
+                            ))
+                          : [])
+                      ]
                     })}
                   </tbody>
                 </table>
@@ -306,6 +473,7 @@ export default function ClientPanel({ instance, status }) {
         </div>
       </div>
 
+      <ChangesCard api={api} onError={setError} />
       <EventsCard api={api} connected={connected} subscribed={!!status.events} onError={setError} />
     </div>
   )

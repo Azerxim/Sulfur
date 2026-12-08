@@ -17,8 +17,16 @@ import {
   resolveNodeId
 } from 'node-opcua'
 import { t } from '../shared/i18n'
-import { DEFAULT_CLIENT_SECURITY } from '../shared/constants'
-import { coerce, coerceArray, dataValueToPlain, toPlain } from './serialize'
+import { DEFAULT_CLIENT_SECURITY, FOLDER_MAX_DEPTH, FOLDER_MAX_VARIABLES } from '../shared/constants'
+import { coerce, coerceArray, dataValueToPlain, parseList, toPlain } from './serialize'
+import { StructureDecoder, hasOpaque } from './structures'
+import { browseComplete } from './browse'
+import { changedFields } from '../shared/flatten'
+
+/** Changements conservés pour le visualiseur (les plus récents). */
+export const MAX_CHANGES = 1000
+/** Regroupement des changements avant leur envoi à l'interface (ms). */
+const CHANGES_FLUSH = 200
 
 /** Objet Server : source de tous les événements du serveur. */
 const SERVER_OBJECT = 'i=2253'
@@ -43,6 +51,11 @@ const EVENT_FIELDS = {
 
 const HISTORY_READ = 0x04
 
+/** Propriétés d'une variable (EURange…) : hiérarchiques, mais pas des variables à surveiller. */
+const HAS_PROPERTY = resolveNodeId('HasProperty').toString()
+/** Dossiers parcourus par requête Browse. */
+const BROWSE_BATCH = 50
+
 /** Client OPC UA : connexion, navigation, lecture/écriture, abonnements, méthodes, historique et événements. */
 export class SimulationClient {
   client = null
@@ -57,12 +70,28 @@ export class SimulationClient {
   certificateManager = null
   /** NodeId de type -> nom affiché (types de données, types d'événements). */
   names = new Map()
+  /** Nœud surveillé -> chemin parcouru pour l'atteindre (« Simulation/Ligne1/Vitesse »), s'il est connu. */
+  labels = new Map()
+  /** Types d'alarmes et de conditions du serveur (ConditionType et ses sous-types), lus une fois. */
+  conditionTypes = null
+  /** Décodage des structures du serveur (voir ./structures), le temps de la session. */
+  structures = null
+  /** Nœud surveillé -> { next } : structure en cours de décodage, dernière valeur reçue entre-temps. */
+  decoding = new Map()
 
-  constructor(pki, onStatus, onDataChange, onEvent = () => {}) {
+  /** Changements des variables surveillées, du plus ancien au plus récent (voir recordChange). */
+  changes = []
+  /** Changements pas encore envoyés à l'interface. */
+  pendingChanges = []
+  changeTimer = null
+
+  /** `onChanges(batch)` : changements des variables surveillées, regroupés (visualiseur). */
+  constructor(pki, onStatus, onDataChange, onEvent = () => {}, onChanges = () => {}) {
     this.pki = pki
     this.onStatus = onStatus
     this.onDataChange = onDataChange
     this.onEvent = onEvent
+    this.onChanges = onChanges
   }
 
   status() {
@@ -71,6 +100,7 @@ export class SimulationClient {
       endpointUrl: this.endpointUrl,
       security: this.security && { mode: this.security.mode, policy: this.security.policy, auth: this.security.auth },
       monitored: [...this.monitored.keys()],
+      labels: Object.fromEntries(this.labels),
       events: !!this.eventItem
     }
   }
@@ -137,6 +167,7 @@ export class SimulationClient {
     this.security = { ...security, password: undefined }
     this.client = client
     this.endpointUrl = endpointUrl
+    this.structures = new StructureDecoder(this.session)
 
     this.subscription = ClientSubscription.create(this.session, {
       requestedPublishingInterval: 250,
@@ -155,8 +186,13 @@ export class SimulationClient {
   }
 
   async disconnect() {
+    this.flushChanges()
     this.monitored.clear()
     this.last.clear()
+    this.labels.clear()
+    this.decoding.clear()
+    this.structures = null
+    this.conditionTypes = null
     this.eventItem = null
     this.names.clear()
     try {
@@ -181,7 +217,7 @@ export class SimulationClient {
   }
 
   async browse(nodeId) {
-    const result = await this.requireSession().browse({
+    const result = await browseComplete(this.requireSession(), {
       nodeId,
       browseDirection: BrowseDirection.Forward,
       referenceTypeId: 'HierarchicalReferences',
@@ -189,6 +225,10 @@ export class SimulationClient {
       nodeClassMask: 0,
       resultMask: 63
     })
+    // Refus du serveur (droits, nœud inconnu) : signalé plutôt qu'une branche vide.
+    if (result.statusCode.isNotGood() && !result.references.length) {
+      throw new Error(t('opcua.errors.browse', { nodeId: String(nodeId), status: result.statusCode.toString() }))
+    }
     return (result.references ?? []).map((ref) => ({
       nodeId: ref.nodeId.toString(),
       browseName: ref.browseName.toString(),
@@ -218,15 +258,20 @@ export class SimulationClient {
   /** Construit la valeur à écrire ou à passer en argument à partir de la saisie de l'utilisateur. */
   async toVariant(info, raw) {
     if (info.builtIn === 'ExtensionObject') {
-      if (info.array) throw new Error(t('opcua.errors.writeUnsupported', { type: info.type }))
-      let fields
-      try {
-        fields = typeof raw === 'string' ? JSON.parse(raw) : raw
-      } catch {
-        throw new Error(t('opcua.errors.invalidStruct', { value: raw }))
+      // Structure (champs imbriqués compris, en JSON) ou tableau de structures.
+      const Constructor = await this.structures.constructorFor(info.dataTypeId)
+      const build = (fields) => {
+        if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
+          throw new Error(t('opcua.errors.invalidStruct', { value: JSON.stringify(fields) }))
+        }
+        return new Constructor(fields)
       }
-      const value = await this.requireSession().constructExtensionObject(resolveNodeId(info.dataTypeId), fields ?? {})
-      return new Variant({ dataType: DataType.ExtensionObject, value })
+      const value = info.array ? parseList(raw).map((item) => build(parseJson(item))) : build(parseJson(raw))
+      return new Variant({
+        dataType: DataType.ExtensionObject,
+        arrayType: info.array ? VariantArrayType.Array : VariantArrayType.Scalar,
+        value
+      })
     }
     return new Variant({
       dataType: DataType[info.builtIn],
@@ -246,7 +291,7 @@ export class SimulationClient {
         AttributeIds.ValueRank
       ].map((attributeId) => ({ nodeId, attributeId }))
     )
-    const plain = dataValueToPlain(value)
+    const plain = await this.decodedPlain(nodeId, value)
     const typeId = dataType.value?.value
     const access = accessLevel.value?.value ?? 0
     return {
@@ -259,19 +304,56 @@ export class SimulationClient {
     }
   }
 
+  /**
+   * Valeur lue, structures décodées. Une structure que node-opcua ne sait pas décoder est reconstituée
+   * à partir de ses variables membres (`members`), avec la raison de l'échec (`structureError`).
+   */
+  async decodedPlain(nodeId, dataValue) {
+    await this.structures.promote([dataValue])
+    const plain = dataValueToPlain(dataValue)
+    if (!hasOpaque(dataValue.value)) return plain
+    plain.structureError = await this.structures.diagnose(dataValue.value).catch((err) => err.message)
+    const members = await this.structures.readMembers(nodeId).catch(() => undefined)
+    if (members) Object.assign(plain, { value: members, members: true })
+    return plain
+  }
+
   async write(nodeId, rawValue) {
     const session = this.requireSession()
     const [dataType, valueRank] = await session.read([
       { nodeId, attributeId: AttributeIds.DataType },
       { nodeId, attributeId: AttributeIds.ValueRank }
     ])
-    const variant = await this.toVariant(
-      await this.typeInfo(dataType.value.value, valueRank.value?.value ?? -1),
-      rawValue
-    )
+    const info = await this.typeInfo(dataType.value.value, valueRank.value?.value ?? -1)
+    let variant
+    try {
+      variant = await this.toVariant(info, rawValue)
+    } catch (err) {
+      // Structure que node-opcua ne sait pas encoder : écrite membre par membre, si le serveur les expose.
+      if (info.builtIn !== 'ExtensionObject' || info.array) throw err
+      const fields = parseJson(rawValue)
+      if (!fields || typeof fields !== 'object' || !(await this.structures.members(nodeId)).length) throw err
+      await this.writeMembers(nodeId, fields)
+      return { statusCode: 'Good', value: fields, members: true }
+    }
     const statusCode = await session.write({ nodeId, attributeId: AttributeIds.Value, value: { value: variant } })
     if (!statusCode.isGood()) throw new Error(t('opcua.errors.writeRefused', { status: statusCode.name }))
     return { statusCode: statusCode.name, value: toPlain(variant.value) }
+  }
+
+  /**
+   * Écrit les champs d'une structure dans ses variables membres (nom du membre, ou avec une majuscule
+   * initiale) ; un membre lui-même structuré est écrit de la même façon s'il le faut (voir write).
+   * Écriture non atomique.
+   */
+  async writeMembers(nodeId, fields) {
+    const members = await this.structures.members(nodeId)
+    for (const [key, value] of Object.entries(fields)) {
+      const upper = key.charAt(0).toUpperCase() + key.slice(1)
+      const member = members.find((m) => m.name === key) ?? members.find((m) => m.name === upper)
+      if (!member) throw new Error(t('opcua.errors.unknownMember', { name: key }))
+      await this.write(member.nodeId, value)
+    }
   }
 
   /** Valeurs historisées d'une variable entre `start` et `end` (ISO ou ms). */
@@ -281,7 +363,9 @@ export class SimulationClient {
     })
     if (!result.statusCode.isGood())
       throw new Error(t('opcua.errors.historyRefused', { status: result.statusCode.name }))
-    return (result.historyData?.dataValues ?? []).map(dataValueToPlain)
+    const values = result.historyData?.dataValues ?? []
+    await this.structures.promote(values)
+    return values.map(dataValueToPlain)
   }
 
   // --- Méthodes ------------------------------------------------------------------
@@ -317,6 +401,7 @@ export class SimulationClient {
     const info = await this.methodInfo(methodId)
     const inputArguments = await Promise.all(info.inputs.map((arg, i) => this.toVariant(arg, inputs[i] ?? '')))
     const result = await this.requireSession().call({ objectId: info.objectId, methodId, inputArguments })
+    await this.structures.promote((result.outputArguments ?? []).map((value) => ({ value })))
     return {
       statusCode: result.statusCode.name,
       outputs: (result.outputArguments ?? []).map((v, i) => ({
@@ -401,35 +486,224 @@ export class SimulationClient {
     return statusCode.name
   }
 
-  async subscribe(nodeId) {
+  /** Surveille une variable ; `label` : nom affiché (chemin dans l'arborescence). */
+  async subscribe(nodeId, label) {
     this.requireSession()
-    if (this.monitored.has(nodeId)) return this.status()
+    this.monitor(nodeId, label)
+    this.onStatus(this.status())
+    return this.status()
+  }
+
+  monitor(nodeId, label) {
+    if (label) this.labels.set(nodeId, String(label))
+    if (this.monitored.has(nodeId)) return false
     const item = ClientMonitoredItem.create(
       this.subscription,
       { nodeId, attributeId: AttributeIds.Value },
       { samplingInterval: 100, discardOldest: true, queueSize: 10 },
       TimestampsToReturn.Both
     )
-    item.on('changed', (dv) => {
-      const change = { nodeId, ...dataValueToPlain(dv) }
-      this.last.set(nodeId, change)
-      this.onDataChange(change)
-    })
+    item.on('changed', (dv) => this.dataChanged(nodeId, dv))
     item.on('err', (message) => this.onDataChange({ nodeId, value: null, statusCode: String(message) }))
     this.monitored.set(nodeId, item)
+    return true
+  }
+
+  /** Valeur reçue d'un nœud surveillé ; une structure non décodée l'est avant d'être transmise. */
+  dataChanged(nodeId, dataValue) {
+    const emit = (plain) => {
+      if (!this.monitored.has(nodeId)) return
+      const change = { nodeId, ...plain }
+      this.recordChange(this.last.get(nodeId), change)
+      this.last.set(nodeId, change)
+      this.onDataChange(change)
+    }
+    if (!hasOpaque(dataValue.value)) return emit(dataValueToPlain(dataValue))
+    // Décodage en cours : seule la dernière valeur reçue entre-temps sera décodée ensuite.
+    const pending = this.decoding.get(nodeId)
+    if (pending) return void (pending.next = dataValue)
+    const entry = { next: dataValue }
+    this.decoding.set(nodeId, entry)
+    ;(async () => {
+      while (entry.next && this.structures) {
+        const current = entry.next
+        entry.next = null
+        emit(await this.decodedPlain(nodeId, current).catch(() => dataValueToPlain(current)))
+      }
+      this.decoding.delete(nodeId)
+    })()
+  }
+
+  /**
+   * Changement d'une variable surveillée pour le visualiseur : première valeur reçue (`initial`),
+   * puis un changement par champ modifié (`value` ; structures : chemin du champ dans `field`) et par
+   * changement de statut (`status`). Entrée : { id, time, nodeId, label, kind, field, old, new }.
+   */
+  recordChange(previous, current) {
+    const base = { nodeId: current.nodeId, label: this.labels.get(current.nodeId) ?? current.nodeId }
+    const time = current.sourceTimestamp ?? current.serverTimestamp ?? new Date().toISOString()
+    const entries = []
+    if (!previous) entries.push({ kind: 'initial', field: '', old: null, new: current.value })
+    else {
+      for (const c of changedFields(previous.value, current.value)) {
+        entries.push({ kind: 'value', field: c.path, old: c.old ?? null, new: c.new ?? null })
+      }
+      if (previous.statusCode !== current.statusCode) {
+        entries.push({ kind: 'status', field: '', old: previous.statusCode ?? null, new: current.statusCode ?? null })
+      }
+    }
+    if (!entries.length) return
+    for (const entry of entries) {
+      const full = { id: ++this.changeSeq, time, ...base, ...entry }
+      this.changes.push(full)
+      this.pendingChanges.push(full)
+    }
+    if (this.changes.length > MAX_CHANGES) this.changes.splice(0, this.changes.length - MAX_CHANGES)
+    this.changeTimer ??= setTimeout(() => this.flushChanges(), CHANGES_FLUSH)
+  }
+
+  changeSeq = 0
+
+  flushChanges() {
+    clearTimeout(this.changeTimer)
+    this.changeTimer = null
+    if (!this.pendingChanges.length) return
+    const batch = this.pendingChanges
+    this.pendingChanges = []
+    this.onChanges(batch)
+  }
+
+  /** Changements conservés, du plus ancien au plus récent. */
+  changeLog() {
+    return this.changes
+  }
+
+  clearChanges() {
+    this.changes = []
+    this.pendingChanges = []
+    return []
+  }
+
+  async unsubscribe(nodeId) {
+    await this.unmonitor(nodeId)
     this.onStatus(this.status())
     return this.status()
   }
 
-  async unsubscribe(nodeId) {
+  async unmonitor(nodeId) {
     const item = this.monitored.get(nodeId)
     this.last.delete(nodeId)
+    this.labels.delete(nodeId)
     if (item) {
       this.monitored.delete(nodeId)
       await item.terminate().catch(() => {})
     }
+  }
+
+  /** ConditionType et tous ses sous-types (alarmes…) : NodeId en texte. */
+  async conditionTypeIds() {
+    if (this.conditionTypes) return this.conditionTypes
+    const session = this.requireSession()
+    const ids = new Set([resolveNodeId(CONDITION_TYPE).toString()])
+    let level = [CONDITION_TYPE]
+    while (level.length) {
+      const results = await browseComplete(
+        session,
+        level.map((nodeId) => ({
+          nodeId,
+          browseDirection: BrowseDirection.Forward,
+          referenceTypeId: 'HasSubtype',
+          includeSubtypes: true,
+          nodeClassMask: NodeClass.ObjectType,
+          resultMask: 63
+        }))
+      )
+      level = []
+      for (const ref of results.flatMap((r) => r.references ?? [])) {
+        const id = ref.nodeId.toString()
+        if (ids.has(id)) continue
+        ids.add(id)
+        level.push(id)
+      }
+    }
+    this.conditionTypes = ids
+    return ids
+  }
+
+  /**
+   * Variables d'un dossier et de ses sous-dossiers (objets parcourus jusqu'à FOLDER_MAX_DEPTH niveaux,
+   * hormis les alarmes),
+   * avec leur chemin depuis ce dossier : [{ nodeId, path }] ; `truncated` : plus de `max` variables.
+   */
+  async folderVariables(nodeId, label = '', max = FOLDER_MAX_VARIABLES) {
+    const session = this.requireSession()
+    // Les alarmes sont des objets dont les variables (ActiveState, Quality…) ne sont pas des mesures.
+    const conditions = await this.conditionTypeIds()
+    const variables = []
+    const seen = new Set([nodeId])
+    let level = [{ nodeId, path: label }]
+    for (let depth = 0; depth < FOLDER_MAX_DEPTH && level.length; depth++) {
+      // Par lots : un serveur peut limiter le nombre de nœuds par requête Browse.
+      const results = []
+      for (let i = 0; i < level.length; i += BROWSE_BATCH) {
+        const batch = level.slice(i, i + BROWSE_BATCH).map((folder) => ({
+          nodeId: folder.nodeId,
+          browseDirection: BrowseDirection.Forward,
+          referenceTypeId: 'HierarchicalReferences',
+          includeSubtypes: true,
+          nodeClassMask: NodeClass.Object | NodeClass.Variable,
+          resultMask: 63
+        }))
+        results.push(...(await browseComplete(session, batch)))
+      }
+      const next = []
+      results.forEach((result, i) => {
+        for (const ref of result.references ?? []) {
+          const id = ref.nodeId.toString()
+          if (seen.has(id) || ref.referenceTypeId.toString() === HAS_PROPERTY) continue
+          seen.add(id)
+          const name = ref.displayName.text ?? ref.browseName.name
+          const path = level[i].path ? `${level[i].path}/${name}` : name
+          if (ref.nodeClass === NodeClass.Variable) variables.push({ nodeId: id, path })
+          else if (!conditions.has(ref.typeDefinition?.toString())) next.push({ nodeId: id, path })
+        }
+      })
+      if (variables.length > max) return { variables: variables.slice(0, max), truncated: true }
+      level = next
+    }
+    return { variables, truncated: false }
+  }
+
+  /** Surveille toutes les variables d'un dossier, sous-dossiers compris : { added, found, truncated }. */
+  async subscribeFolder(nodeId, label = '') {
+    const { variables, truncated } = await this.folderVariables(nodeId, label)
+    let added = 0
+    for (const v of variables) if (this.monitor(v.nodeId, v.path)) added++
     this.onStatus(this.status())
-    return this.status()
+    return { added, found: variables.length, truncated }
+  }
+
+  /** Cesse de surveiller les variables d'un dossier et de ses sous-dossiers : { removed }. */
+  async unsubscribeFolder(nodeId) {
+    const { variables } = await this.folderVariables(nodeId, '', Infinity)
+    let removed = 0
+    for (const v of variables) {
+      if (!this.monitored.has(v.nodeId)) continue
+      await this.unmonitor(v.nodeId)
+      removed++
+    }
+    this.onStatus(this.status())
+    return { removed }
+  }
+}
+
+/** Saisie JSON (texte) ou valeur déjà décodée. */
+function parseJson(raw) {
+  if (typeof raw !== 'string') return raw
+  try {
+    return JSON.parse(raw)
+  } catch {
+    throw new Error(t('opcua.errors.invalidStruct', { value: raw }))
   }
 }
 

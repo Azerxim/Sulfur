@@ -30,8 +30,12 @@ export const opcuaApi = {
     browse: (nodeId) => invoke('client:browse', instanceId, nodeId),
     read: (nodeId) => invoke('client:read', instanceId, nodeId),
     write: (nodeId, value) => invoke('client:write', instanceId, nodeId, value),
-    subscribe: (nodeId) => invoke('client:subscribe', instanceId, nodeId),
+    subscribe: (nodeId, label) => invoke('client:subscribe', instanceId, nodeId, label),
     unsubscribe: (nodeId) => invoke('client:unsubscribe', instanceId, nodeId),
+    subscribeFolder: (nodeId, label) => invoke('client:subscribeFolder', instanceId, nodeId, label),
+    unsubscribeFolder: (nodeId) => invoke('client:unsubscribeFolder', instanceId, nodeId),
+    changes: () => invoke('client:changes', instanceId),
+    clearChanges: () => invoke('client:clearChanges', instanceId),
     history: (nodeId, start, end) => invoke('client:history', instanceId, nodeId, start, end),
     methodInfo: (nodeId) => invoke('client:methodInfo', instanceId, nodeId),
     call: (nodeId, inputs) => invoke('client:call', instanceId, nodeId, inputs),
@@ -41,7 +45,8 @@ export const opcuaApi = {
       invoke('client:acknowledge', instanceId, conditionId, eventId, comment),
     onStatus: (fn) => on(`client:${instanceId}:status`, fn),
     onData: (fn) => on(`client:${instanceId}:data`, fn),
-    onEvent: (fn) => on(`client:${instanceId}:event`, fn)
+    onEvent: (fn) => on(`client:${instanceId}:event`, fn),
+    onChanges: (fn) => on(`client:${instanceId}:changes`, fn)
   }),
   security: {
     hashPassword: (password) => invoke('security:hashPassword', password)

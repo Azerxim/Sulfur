@@ -4,6 +4,7 @@ import { DataType, nodesets } from 'node-opcua'
 import { t } from '../shared/i18n'
 import { DATA_TYPES } from '../shared/constants'
 import { NAME_PATTERN } from '../shared/fields'
+import { fieldTypes, structureOrder, structureProblem } from '../shared/structures'
 
 /** Espace de noms des types structurés définis dans Sulfur. */
 export const TYPES_NAMESPACE = 'urn:Sulfur:Types'
@@ -97,19 +98,27 @@ export async function nodesetSources(imported = []) {
   return [nodesets.standard, ...extra, ...imported.map((n) => ({ name: n.name, source: n.xml }))]
 }
 
-/** Vérifie les types structurés de la configuration (noms, champs). */
+/**
+ * Vérifie les types structurés de la configuration : noms, champs (types de base ou autres types
+ * structurés) et absence de type qui se contienne lui-même.
+ */
 export function validateStructures(structures = []) {
-  const names = new Set()
   for (const s of structures) {
-    if (!NAME_PATTERN.test(s.name ?? '')) throw new Error(t('opcua.errors.invalidName', { name: s.name ?? '' }))
-    if (names.has(s.name) || DATA_TYPES.includes(s.name))
-      throw new Error(t('opcua.errors.typeExists', { name: s.name }))
-    names.add(s.name)
-    if (!s.fields?.length) throw new Error(t('opcua.errors.noFields', { name: s.name }))
-    for (const f of s.fields) {
-      if (!NAME_PATTERN.test(f.name ?? '') || !DATA_TYPES.includes(f.dataType)) {
-        throw new Error(t('opcua.errors.invalidField', { name: s.name, field: f.name ?? '' }))
+    switch (structureProblem(s, structures)) {
+      case 'name':
+        if (DATA_TYPES.includes(s.name) || structures.filter((x) => x.name === s.name).length > 1) {
+          throw new Error(t('opcua.errors.typeExists', { name: s.name }))
+        }
+        throw new Error(t('opcua.errors.invalidName', { name: s.name ?? '' }))
+      case 'fields':
+        throw new Error(t('opcua.errors.noFields', { name: s.name }))
+      case 'type': {
+        const types = fieldTypes(structures, s.name)
+        const field = s.fields.find((f) => !NAME_PATTERN.test(f.name ?? '') || !types.includes(f.dataType))
+        throw new Error(t('opcua.errors.invalidField', { name: s.name, field: field?.name ?? '' }))
       }
+      case 'cycle':
+        throw new Error(t('opcua.errors.structCycle', { name: s.name }))
     }
   }
 }
@@ -119,7 +128,11 @@ export function validateStructures(structures = []) {
  * définition et son encodage binaire. node-opcua en déduit l'encodage, comme pour un modèle importé.
  */
 export function structuresNodeset(structures) {
-  const types = structures
+  const names = new Set(structures.map((s) => s.name))
+  // Type d'un champ : type de base (i=…) ou type structuré défini ici (imbrication).
+  const fieldType = (f) => (names.has(f.dataType) ? `ns=1;s=${f.dataType}` : `i=${DataType[f.dataType]}`)
+  // Types utilisés déclarés avant ceux qui les contiennent.
+  const types = structureOrder(structures)
     .map(
       (s) => `  <UADataType NodeId="ns=1;s=${s.name}" BrowseName="1:${s.name}">
     <DisplayName>${s.name}</DisplayName>
@@ -128,7 +141,7 @@ export function structuresNodeset(structures) {
 ${s.fields
   .map(
     (f) =>
-      `      <Field Name="${f.name}" DataType="i=${DataType[f.dataType]}"${f.array ? ' ValueRank="1" ArrayDimensions="0"' : ''}/>`
+      `      <Field Name="${f.name}" DataType="${fieldType(f)}"${f.array ? ' ValueRank="1" ArrayDimensions="0"' : ''}/>`
   )
   .join('\n')}
     </Definition>

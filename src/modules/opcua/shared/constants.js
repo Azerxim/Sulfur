@@ -32,6 +32,10 @@ export const ALARM_LIMITS = ['highHigh', 'high', 'low', 'lowLow']
 /** Nombre de valeurs conservées par variable historisée. */
 export const HISTORY_MAX_VALUES = 10000
 
+/** Variables surveillées au plus en une fois depuis un dossier (client), et profondeur parcourue. */
+export const FOLDER_MAX_VARIABLES = 1000
+export const FOLDER_MAX_DEPTH = 10
+
 /** Durées proposées pour la lecture d'historique côté client (ms). */
 export const HISTORY_RANGES = [60_000, 600_000, 3_600_000, 86_400_000]
 
@@ -78,17 +82,17 @@ export const DEFAULT_CLIENT_SECURITY = {
   autoAcceptCertificates: true
 }
 
-/** Exemple (fichier d'exemple des releases, tests) : variables simulées, méthode et alarme. */
+/** Exemple (fichier d'exemple des releases, tests) : variables simulées, méthode et alarme, dans le dossier Simulation. */
 export const EXAMPLE_SERVER_CONFIG = {
   port: 4840,
   resourcePath: '/UA/Sulfur',
-  rootFolder: 'Simulation',
   updateRate: 100,
   security: EXAMPLE_SERVER_SECURITY,
   variables: [
     {
       id: 'var-1',
       name: 'Temperature',
+      folder: 'Simulation',
       dataType: 'Double',
       initialValue: 20,
       simulation: 'sine',
@@ -101,6 +105,7 @@ export const EXAMPLE_SERVER_CONFIG = {
     {
       id: 'var-2',
       name: 'Pressure',
+      folder: 'Simulation',
       dataType: 'Double',
       initialValue: 1,
       simulation: 'random',
@@ -112,6 +117,7 @@ export const EXAMPLE_SERVER_CONFIG = {
     {
       id: 'var-3',
       name: 'Counter',
+      folder: 'Simulation',
       dataType: 'Int32',
       initialValue: 0,
       simulation: 'ramp',
@@ -123,6 +129,7 @@ export const EXAMPLE_SERVER_CONFIG = {
     {
       id: 'var-4',
       name: 'Running',
+      folder: 'Simulation',
       dataType: 'Boolean',
       initialValue: true,
       simulation: 'toggle',
@@ -134,6 +141,7 @@ export const EXAMPLE_SERVER_CONFIG = {
     {
       id: 'var-5',
       name: 'Label',
+      folder: 'Simulation',
       dataType: 'String',
       initialValue: 'Sulfur',
       simulation: 'none',
@@ -145,6 +153,7 @@ export const EXAMPLE_SERVER_CONFIG = {
     {
       id: 'var-6',
       name: 'Levels',
+      folder: 'Simulation',
       dataType: 'Double',
       arrayLength: 4,
       initialValue: '0, 0, 0, 0',
@@ -160,6 +169,7 @@ export const EXAMPLE_SERVER_CONFIG = {
     {
       id: 'method-1',
       name: 'SetLabel',
+      folder: 'Simulation',
       inputs: [{ name: 'Label', dataType: 'String', array: false }],
       outputs: [{ name: 'Counter', dataType: 'Int32', array: false }],
       behavior: 'variables',
@@ -167,7 +177,16 @@ export const EXAMPLE_SERVER_CONFIG = {
     }
   ],
   alarms: [
-    { id: 'alarm-1', name: 'TemperatureAlarm', variable: 'var-1', highHigh: 24.5, high: 23, low: '', lowLow: '' }
+    {
+      id: 'alarm-1',
+      name: 'TemperatureAlarm',
+      folder: 'Simulation',
+      variable: 'var-1',
+      highHigh: 24.5,
+      high: 23,
+      low: '',
+      lowLow: ''
+    }
   ]
 }
 

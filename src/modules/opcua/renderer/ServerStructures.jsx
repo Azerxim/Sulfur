@@ -1,8 +1,7 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faPlus, faTrashCan } from '@fortawesome/free-solid-svg-icons'
 import { Button, Card, CommitInput } from '@azerxim/sulfur-sdk/ui'
-import { DATA_TYPES } from '../shared/constants'
-import { NAME_PATTERN } from '../shared/fields'
+import { fieldTypes, structureProblem } from '../shared/structures'
 import FieldsInput from './FieldsInput'
 import { t } from '../shared/i18n'
 
@@ -11,14 +10,6 @@ function uniqueName(structures) {
   let i = structures.length + 1
   while (names.has(`Structure${i}`)) i++
   return `Structure${i}`
-}
-
-/** Problème d'un type structuré, ou null. */
-export function structureProblem(structure, structures) {
-  if (!NAME_PATTERN.test(structure.name) || DATA_TYPES.includes(structure.name)) return 'name'
-  if (structures.filter((s) => s.name === structure.name).length > 1) return 'name'
-  if (!structure.fields?.length) return 'fields'
-  return null
 }
 
 /** Types structurés (ExtensionObject), modifiables serveur arrêté. */
@@ -79,8 +70,14 @@ export default function ServerStructures({ structures, locked, onChange, onError
                     <td className="p-1.5">
                       <FieldsInput
                         value={s.fields}
+                        types={fieldTypes(structures, s.name)}
+                        className={problem === 'type' || problem === 'cycle' ? 'border-red-500/60' : undefined}
+                        title={
+                          problem === 'cycle'
+                            ? t('opcua.errors.structCycle', { name: s.name })
+                            : t('opcua.structures.fieldsHint')
+                        }
                         disabled={locked}
-                        title={t('opcua.structures.fieldsHint')}
                         placeholder="X:Double, Y:Double"
                         onChange={(fields) => update(s.id, { fields })}
                         onError={onError}

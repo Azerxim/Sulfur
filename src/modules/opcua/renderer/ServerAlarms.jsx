@@ -4,6 +4,7 @@ import { faPaperPlane, faPlus, faTrashCan } from '@fortawesome/free-solid-svg-ic
 import { Button, Card, CommitInput, Field, Input, Select } from '@azerxim/sulfur-sdk/ui'
 import { ALARM_LIMITS, NUMERIC_TYPES } from '../shared/constants'
 import { t } from '../shared/i18n'
+import { itemPath, normalizeFolder } from '../shared/folders'
 
 const isLimit = (v) => v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v))
 
@@ -71,6 +72,9 @@ export default function ServerAlarms({
             <thead className="text-left text-xs text-slate-500">
               <tr>
                 <th className="px-1.5 pb-2 font-medium">{t('ui.name')}</th>
+                <th className="w-40 px-1.5 pb-2 font-medium" title={t('opcua.server.folderHint')}>
+                  {t('opcua.server.folder')}
+                </th>
                 <th className="px-1.5 pb-2 font-medium">{t('opcua.alarms.variable')}</th>
                 {ALARM_LIMITS.map((key) => (
                   <th key={key} className="px-1.5 pb-2 font-medium">
@@ -91,8 +95,17 @@ export default function ServerAlarms({
                       <CommitInput
                         value={a.name}
                         disabled={busy}
-                        className={duplicates.includes(a.name) || !a.name.trim() ? 'border-red-500/60' : ''}
+                        className={duplicates.has(a.id) || !a.name.trim() ? 'border-red-500/60' : ''}
                         onCommit={(name) => onUpdate(a.id, { name: name.trim() }, { immediate: true })}
+                      />
+                    </td>
+                    <td className="p-1.5">
+                      <CommitInput
+                        value={a.folder ?? ''}
+                        disabled={busy}
+                        placeholder={t('opcua.server.folderPlaceholder')}
+                        title={t('opcua.server.folderHint')}
+                        onCommit={(folder) => onUpdate(a.id, { folder: normalizeFolder(folder) }, { immediate: true })}
                       />
                     </td>
                     <td className="p-1.5">
@@ -104,7 +117,7 @@ export default function ServerAlarms({
                         <option value="">—</option>
                         {candidates.map((v) => (
                           <option key={v.id} value={v.id}>
-                            {v.name}
+                            {itemPath(v)}
                           </option>
                         ))}
                       </Select>

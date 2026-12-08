@@ -13,7 +13,6 @@
       "server:server": {
         "port": 4840,
         "resourcePath": "/UA/Sulfur",
-        "rootFolder": "Simulation",
         "updateRate": 100,
         "security": {
           "modes": [
@@ -39,6 +38,7 @@
           {
             "id": "var-1",
             "name": "Temperature",
+            "folder": "Simulation",
             "dataType": "Double",
             "initialValue": 20,
             "simulation": "sine",
@@ -51,6 +51,7 @@
           {
             "id": "var-2",
             "name": "Pressure",
+            "folder": "Simulation",
             "dataType": "Double",
             "initialValue": 1,
             "simulation": "random",
@@ -62,6 +63,7 @@
           {
             "id": "var-3",
             "name": "Counter",
+            "folder": "Simulation",
             "dataType": "Int32",
             "initialValue": 0,
             "simulation": "ramp",
@@ -73,6 +75,7 @@
           {
             "id": "var-4",
             "name": "Running",
+            "folder": "Simulation",
             "dataType": "Boolean",
             "initialValue": true,
             "simulation": "toggle",
@@ -84,6 +87,7 @@
           {
             "id": "var-5",
             "name": "Label",
+            "folder": "Simulation",
             "dataType": "String",
             "initialValue": "Sulfur",
             "simulation": "none",
@@ -95,6 +99,7 @@
           {
             "id": "var-6",
             "name": "Levels",
+            "folder": "Simulation",
             "dataType": "Double",
             "arrayLength": 4,
             "initialValue": "0, 0, 0, 0",
@@ -110,6 +115,7 @@
           {
             "id": "method-1",
             "name": "SetLabel",
+            "folder": "Simulation",
             "inputs": [
               {
                 "name": "Label",
@@ -132,6 +138,7 @@
           {
             "id": "alarm-1",
             "name": "TemperatureAlarm",
+            "folder": "Simulation",
             "variable": "var-1",
             "highHigh": 24.5,
             "high": 23,
