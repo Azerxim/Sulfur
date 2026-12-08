@@ -1,7 +1,7 @@
-import { migrateToInstances } from '@azerxim/sulfur-sdk'
+import { migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances, ensureCertificate } from '@azerxim/sulfur-sdk/main'
 import { join } from 'path'
-import { SYSLOG_MODULE } from '../shared/constants'
+import { DEFAULT_CLIENT_CONFIG, DEFAULT_SERVER_CONFIG, SYSLOG_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { t } from '../shared/i18n'
 import { SyslogServer } from './server'
@@ -40,7 +40,9 @@ export const syslogMainModule = {
             onMessages: (batch) => emit('messages', batch)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ui.client'),
@@ -50,7 +52,10 @@ export const syslogMainModule = {
             onSent: (entry) => emit('sent', entry)
           }),
         busy: (client) => !!client.repeatTimer,
-        dispose: (client) => client.close()
+        dispose: (client) => client.close(),
+        // En marche : envoi périodique (bouton Répéter du panneau).
+        start: (client, saved) => client.startRepeat(withDefaults(DEFAULT_CLIENT_CONFIG, saved())),
+        stop: (client) => client.stopRepeat()
       }
     })
 

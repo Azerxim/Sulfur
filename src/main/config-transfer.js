@@ -49,11 +49,37 @@ export async function clearStoredConfigs(dir, loadedIds) {
  * version de Sulfur) ne sont pas perdues : l'import les enregistre dans `<userData>/modules/<id>`,
  * où le module les trouvera une fois installé et chargé (avec migrateConfig), et l'export les
  * reprend. Elles sont signalées dans les deux cas (`kept`).
+ *
+ * Retourne `{ exportBundle(), importBundle(text), setSection(id, section, value) }`, utilisés sans boîte
+ * de dialogue par le pilotage IA. Une configuration changée hors de l'interface est diffusée par
+ * l'événement `config:changed` (`{ modules: { <id>: config } }`) pour que l'interface la reprenne.
  */
 export function registerConfigTransfer(host, moduleIds, dir = join(app.getPath('userData'), 'modules')) {
   const ctx = host.createContext('config')
   const window = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
   const filters = [{ name: 'JSON', extensions: ['json'] }]
+
+  /** Fichier d'échange de la configuration de tous les modules (objet), et modules conservés (`kept`). */
+  async function exportBundle() {
+    const kept = await storedConfigs(dir, [...host.configs.keys()])
+    const modules = Object.fromEntries(moduleIds().map((id) => [id, host.configs.get(id)?.get() ?? {}]))
+    return { bundle: createBundle({ ...modules, ...kept }, app.getVersion()), kept: Object.keys(kept) }
+  }
+
+  /** Applique un fichier d'échange (texte JSON) ; refusé si un serveur ou un client est en marche. */
+  function importBundle(text) {
+    // Les serveurs et clients en marche ont leur propre configuration : on ne la remplace pas sous leurs pieds.
+    if (host.activeModules().some((mod) => mod.busy?.())) throw new Error(t('errors.config.busy'))
+    // Modules chargés hors de moduleIds() (modules cœur) : leur configuration ne s'importe pas.
+    const blocked = [...host.configs.keys()].filter((id) => !moduleIds().includes(id))
+    const { modules, kept, ignored } = parseBundle(text, moduleIds(), blocked)
+    for (const [id, config] of Object.entries(modules)) {
+      modules[id] = host.migrate(id, config)
+      host.configs.get(id).replace(modules[id])
+    }
+    keepConfigs(dir, kept)
+    return { modules, kept: Object.keys(kept), ignored }
+  }
 
   ctx.handle('export', async () => {
     const { canceled, filePath } = await dialog.showSaveDialog(window(), {
@@ -62,10 +88,9 @@ export function registerConfigTransfer(host, moduleIds, dir = join(app.getPath('
       filters
     })
     if (canceled || !filePath) return null
-    const kept = await storedConfigs(dir, [...host.configs.keys()])
-    const modules = Object.fromEntries(moduleIds().map((id) => [id, host.configs.get(id)?.get() ?? {}]))
-    await fs.writeFile(filePath, JSON.stringify(createBundle({ ...modules, ...kept }, app.getVersion()), null, 2))
-    return { filePath, kept: Object.keys(kept) }
+    const { bundle, kept } = await exportBundle()
+    await fs.writeFile(filePath, JSON.stringify(bundle, null, 2))
+    return { filePath, kept }
   })
 
   ctx.handle('clear', async () => {
@@ -78,7 +103,6 @@ export function registerConfigTransfer(host, moduleIds, dir = join(app.getPath('
   })
 
   ctx.handle('import', async () => {
-    // Les serveurs et clients en marche ont leur propre configuration : on ne la remplace pas sous leurs pieds.
     if (host.activeModules().some((mod) => mod.busy?.())) throw new Error(t('errors.config.busy'))
     const { canceled, filePaths } = await dialog.showOpenDialog(window(), {
       title: t('settings.configurations.importTitle'),
@@ -86,14 +110,24 @@ export function registerConfigTransfer(host, moduleIds, dir = join(app.getPath('
       properties: ['openFile']
     })
     if (canceled || !filePaths?.length) return null
-    // Modules chargés hors de moduleIds() (modules cœur) : leur configuration ne s'importe pas.
-    const blocked = [...host.configs.keys()].filter((id) => !moduleIds().includes(id))
-    const { modules, kept, ignored } = parseBundle(await fs.readFile(filePaths[0], 'utf8'), moduleIds(), blocked)
-    for (const [id, config] of Object.entries(modules)) {
-      modules[id] = host.migrate(id, config)
-      host.configs.get(id).replace(modules[id])
-    }
-    keepConfigs(dir, kept)
-    return { filePath: filePaths[0], modules, kept: Object.keys(kept), ignored }
+    return { filePath: filePaths[0], ...importBundle(await fs.readFile(filePaths[0], 'utf8')) }
   })
+
+  return {
+    exportBundle,
+    /** Import hors de l'interface : la nouvelle configuration lui est diffusée. */
+    importBundle(text) {
+      const result = importBundle(text)
+      ctx.emit('changed', { modules: result.modules })
+      return result
+    },
+    /** Remplace une section de la configuration d'un module (de moduleIds()) et la diffuse à l'interface. */
+    setSection(id, section, value) {
+      if (!moduleIds().includes(id)) throw new Error(t('errors.config.unknownModule', { id }))
+      const store = host.configs.get(id)
+      store.set(section, value)
+      ctx.emit('changed', { modules: { [id]: store.get() } })
+      return store.get()
+    }
+  }
 }

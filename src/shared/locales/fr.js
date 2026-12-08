@@ -35,6 +35,7 @@ export default {
     }
   },
   errors: {
+    unknownChannel: 'Fonction indisponible : {channel} (module désactivé ?)',
     externalBusy: 'Arrêtez les serveurs et clients de ces modules avant d’actualiser les modules externes : {modules}',
     modulePackage: 'Paquet de module refusé : {problem}',
     packageExpired: 'Ce paquet n’est plus en attente d’installation : choisissez-le à nouveau.',
@@ -47,7 +48,30 @@ export default {
         "La version {version} du format de configuration n'est pas prise en charge par cette version de Sulfur",
       noModule: 'Le fichier ne contient aucune configuration pour les modules de cette version de Sulfur',
       busy: "Arrêtez les serveurs et déconnectez les clients avant d'importer une configuration",
-      clearBusy: 'Arrêtez les serveurs et déconnectez les clients avant de supprimer la configuration'
+      clearBusy: 'Arrêtez les serveurs et déconnectez les clients avant de supprimer la configuration',
+      unknownModule: 'Module inconnu ou non configurable : {id}'
+    }
+  },
+  aiControl: {
+    errors: {
+      noInstances: 'Module sans instances, inconnu ou désactivé : {module}',
+      cannotStart: 'Le module {module} ne permet pas de démarrer ou d’arrêter ses instances depuis le pilotage',
+      invalidSection: 'Nom de section invalide : {section}',
+      notSwitchable: 'Ce module ne peut pas être activé ou désactivé : {module}',
+      noUpdater: 'Service de mise à jour indisponible',
+      cannotInstall:
+        'Installation automatique impossible ici (application non installée, macOS ou paquet non pris en charge)',
+      notDownloaded: 'Aucune mise à jour téléchargée : vérifiez puis téléchargez-la d’abord',
+      noSimulator: 'Le simulateur est désactivé : activez le module simulator',
+      flowFormat: 'Flux n° {index} invalide : objet { id, name, nodes, wires } attendu',
+      tooManyFlows: 'Au plus {flows} flux et {nodes} nœuds par flux',
+      duplicateId: 'Identifiant en double : {id}',
+      unknownNodeType: 'Type de nœud inconnu : {type} (voir list_flow_nodes)',
+      unknownFlowFault: 'Le nœud {node} désigne un défaut absent de la table des défauts : {fault}',
+      flowCode:
+        'Nœud fonction {node} : le pilotage n’autorise pas l’IA à écrire du code (réglage « Nœuds fonction » du pilotage IA)',
+      badWire: 'Fil invalide dans le flux {flow} : {source} → {target} (sortie {port})',
+      invalidFault: 'Défaut n° {index} invalide : module et type attendus, points du même module'
     }
   },
   modules: {
@@ -126,6 +150,9 @@ export default {
     target: 'Cible du client',
     running: '{count} en marche',
     instances: '{count} instance(s)',
+    stopAll: 'Tout arrêter',
+    stopAllHint: 'Arrêter les {count} instance(s) en marche de tous les modules',
+    stopModule: 'Arrêter les instances de {name}',
     extends: 'Complète {names}',
     statusTitle: 'État des modules',
     version: 'Sulfur {version} · SDK des modules {sdk}',
@@ -378,6 +405,18 @@ export default {
       allowFaults: 'Injection de défauts',
       allowFaultsHint:
         'Outils inject_fault, list_faults et clear_faults : l’IA peut provoquer délais, coupures et erreurs dans les modules. Ils s’ajoutent à ceux du simulateur et sont retirés à l’arrêt du serveur.',
+      allowManage: 'Gestion des instances et de la configuration',
+      allowManageHint:
+        'Outils list_instances, create_instance, set_instance_config, start_instance, stop_instance, remove_instance, export_config et import_config : l’IA peut créer, régler, démarrer et arrêter les serveurs et clients des modules, et remplacer toute la configuration.',
+      allowAdmin: 'Modules et mises à jour',
+      allowAdminHint:
+        'Outils list_all_modules, set_module_enabled et check_update, download_update, install_update : l’IA peut activer ou désactiver des modules et installer une mise à jour (Sulfur redémarre).',
+      allowFlows: 'Flux du simulateur',
+      allowFlowsHint:
+        'Outils list_flow_nodes, get_flows, set_flows, deploy_flows, stop_flows, restart_flows, trigger_flow_node et get_flow_debug : l’IA peut modifier, déployer et piloter les flux du simulateur, et sa table des défauts.',
+      allowFlowCode: 'Nœuds fonction',
+      allowFlowCodeHint:
+        'L’IA peut ajouter ou modifier des nœuds fonction. Leur code JavaScript s’exécute dans Sulfur sans réelle isolation : n’activez ce réglage que pour une IA de confiance.',
       securityHint:
         "Les requêtes d'une page web dont l'origine n'est pas locale sont refusées. Le jeton n'est pas inclus dans l'export des configurations.",
       connectTitle: 'Connecter un client IA',

@@ -7,6 +7,14 @@ import { MODES, decodePacket, encodePacket, offsetAndDelay } from './packet'
 /** Résultats conservés (interrogations périodiques). */
 const MAX_HISTORY = 200
 
+/** Vérifie le serveur à interroger : hôte renseigné, port et version valides. */
+function checkTarget(config) {
+  const port = Number(config.port)
+  if (!String(config.host ?? '').trim()) throw new Error(t('ntp.errors.missingHost'))
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(t('ntp.errors.invalidPort'))
+  if (![3, 4].includes(Number(config.version))) throw new Error(t('ntp.errors.invalidVersion'))
+}
+
 /**
  * Client NTP : interroge un serveur (une fois ou périodiquement) et calcule l'écart d'horloge et
  * le délai aller-retour. Une réponse dont le champ Origin ne reprend pas notre Transmit est ignorée.
@@ -31,10 +39,11 @@ export class NtpClient {
     const config = { ...this.config, ...options }
     const port = Number(config.port)
     const version = Number(config.version)
-    if (!config.host?.trim()) return Promise.reject(new Error(t('ntp.errors.missingHost')))
-    if (!Number.isInteger(port) || port < 1 || port > 65535)
-      return Promise.reject(new Error(t('ntp.errors.invalidPort')))
-    if (![3, 4].includes(version)) return Promise.reject(new Error(t('ntp.errors.invalidVersion')))
+    try {
+      checkTarget(config)
+    } catch (err) {
+      return Promise.reject(err)
+    }
     const timeout = Math.max(100, Number(config.timeout) || 2000)
 
     return new Promise((resolve, reject) => {
@@ -127,9 +136,12 @@ export class NtpClient {
 
   /** Interroge le serveur toutes les `pollInterval` secondes. */
   startPolling(options = {}) {
-    this.config = { ...this.config, ...options }
-    const seconds = Number(this.config.pollInterval)
+    const config = { ...this.config, ...options }
+    // Refusé d'emblée plutôt qu'en échec à chaque interrogation (serveur absent, port invalide…).
+    checkTarget(config)
+    const seconds = Number(config.pollInterval)
     if (!Number.isFinite(seconds) || seconds < 1) throw new Error(t('ntp.errors.minPoll'))
+    this.config = config
     clearInterval(this.pollTimer)
     this.pollTimer = setInterval(() => this.poll(), seconds * 1000)
     this.poll()

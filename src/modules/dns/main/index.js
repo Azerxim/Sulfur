@@ -1,6 +1,6 @@
-import { migrateToInstances } from '@azerxim/sulfur-sdk'
+import { migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances } from '@azerxim/sulfur-sdk/main'
-import { DNS_MODULE } from '../shared/constants'
+import { DEFAULT_SERVER_CONFIG, DNS_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { t } from '../shared/i18n'
 import { DnsServer } from './server'
@@ -36,7 +36,9 @@ export const dnsMainModule = {
             onQuery: (entry) => emit('query', entry)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: { label: () => t('ui.client'), create: () => new DnsClient() }
     })

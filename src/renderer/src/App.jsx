@@ -3,9 +3,9 @@ import { rendererModules } from './modules'
 import { useEnabledModules } from './enabled-modules'
 import { appPages } from './pages'
 import { useI18n, useManifestText, usePreferences } from './preferences'
-import { useModuleActivity } from './activity'
+import { loadModuleActivity, useModuleActivity } from './activity'
 import { useStoredState } from '@azerxim/sulfur-sdk/ui'
-import { setModuleExtensions } from '@azerxim/sulfur-sdk/host'
+import { replaceModuleConfigs, setModuleExtensions } from '@azerxim/sulfur-sdk/host'
 import Sidebar from './components/Sidebar'
 import StatusBar from './components/StatusBar'
 import PageHeader from './components/PageHeader'
@@ -30,8 +30,22 @@ export default function App() {
   const pageIds = allPages.map((p) => p.manifest.id)
   const { t } = useI18n()
   const text = useManifestText()
-  const { prefs } = usePreferences()
+  const { prefs, update } = usePreferences()
   const activity = useModuleActivity()
+  // Changements faits hors de l'interface (pilotage IA) : modules activés ou désactivés,
+  // configuration modifiée ou importée.
+  useEffect(() => {
+    const offDisabled = window.sulfur.on('modules:disabled', (disabled) => {
+      update({ disabledModules: disabled })
+      loadModuleActivity()
+    })
+    const offConfig = window.sulfur.on('config:changed', ({ modules }) => replaceModuleConfigs(modules))
+    return () => {
+      offDisabled()
+      offConfig()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- abonnement unique ; update ne change que le contexte
+  }, [])
   // Au démarrage : la page choisie dans les paramètres, sinon la dernière page affichée.
   const [lastId, setLastId] = useStoredState('sulfur:lastPage', 'home', pageIds)
   const [activeId, setActiveId] = useState(() => (pageIds.includes(prefs.startPage) ? prefs.startPage : lastId))

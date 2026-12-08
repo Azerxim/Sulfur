@@ -5,6 +5,9 @@ import { McpClient, parseRpcBody } from '@modules/mcp/main/client'
 import { endpointUrl, isAllowedOrigin, negotiateVersion } from '@modules/mcp/main/endpoint'
 import { createPointsApi } from '@modules/mcp/main/points'
 import { createAiControl } from '../src/main/ai-control'
+import { createFlowServices, normalizeFlows } from '../src/main/ai-control-flows'
+import { FlowRuntime } from '@modules/simulator/main/flows'
+import { t } from '@azerxim/sulfur-sdk'
 import { fillTemplate } from '@modules/mcp/shared/template'
 import { DEFAULT_SERVER_CONFIG, LATEST_PROTOCOL_VERSION } from '@modules/mcp/shared/constants'
 import { errorOf, fakeInstances, freePort, sleep } from './helpers'
@@ -265,6 +268,104 @@ describe('Serveur de pilotage', () => {
     expect((await client.refresh()).tools.map((tool) => tool.name)).toContain('write_point')
   })
 
+  it('gère instances, configuration, modules et mises à jour selon les réglages', async () => {
+    const calls = []
+    const record =
+      (name, result) =>
+      (...args) => {
+        calls.push([name, ...args])
+        return result
+      }
+    control = new McpControlServer({ peers: fakePeers() })
+    control.services = {
+      instances: {
+        list: record('list', [{ module: 'demo', id: 'server-1', role: 'server', name: 'S1', running: false }]),
+        roles: record('roles', [{ role: 'server', label: 'Server', startable: true }]),
+        create: record('create', { id: 'server-2', role: 'server', name: 'S2' }),
+        rename: record('rename', {}),
+        remove: record('remove', { removed: 'server-1' }),
+        getConfig: record('getConfig', { sections: { server: { port: 502 } } }),
+        setConfig: record('setConfig', { section: 'server', value: { port: 1502 } }),
+        start: record('start', { running: true }),
+        stop: record('stop', { running: false })
+      },
+      config: { export: record('export', { bundle: { format: 'sulfur-config' } }), import: record('import', {}) },
+      modules: { list: record('modules', []), setEnabled: record('setEnabled', { module: 'demo', enabled: false }) },
+      updates: {
+        state: record('state', { status: 'idle' }),
+        check: record('check', {}),
+        download: record('download', {}),
+        install: record('install', {})
+      }
+    }
+    await start(control, { allowFaults: false, allowWrite: false })
+    const names = async () => (await client.refresh()).tools.map((tool) => tool.name)
+    await connect()
+    expect(await names()).not.toContain('list_instances')
+    expect(await names()).not.toContain('install_update')
+
+    await control.setSettings({ allowManage: true })
+    expect(await names()).toEqual(expect.arrayContaining(['list_instances', 'start_instance', 'import_config']))
+    expect(await names()).not.toContain('set_module_enabled')
+    expect(await call('list_instances', { module: 'demo' })).toEqual({
+      instances: [{ module: 'demo', id: 'server-1', role: 'server', name: 'S1', running: false }],
+      roles: { demo: [{ role: 'server', label: 'Server', startable: true }] }
+    })
+    expect(await call('start_instance', { module: 'demo', instance: 'server-1' })).toEqual({
+      status: { running: true }
+    })
+    await call('set_instance_config', { module: 'demo', instance: 'server-1', config: { port: 1502 } })
+    await call('set_instance_config', { module: 'demo', instance: 'server-1', config: [], merge: false })
+    expect(calls.filter(([name]) => name === 'setConfig')).toEqual([
+      ['setConfig', 'demo', 'server-1', undefined, { port: 1502 }, true],
+      ['setConfig', 'demo', 'server-1', undefined, [], false]
+    ])
+    expect((await call('export_config')).bundle.format).toBe('sulfur-config')
+
+    await control.setSettings({ allowAdmin: true })
+    expect(await call('set_module_enabled', { module: 'demo', enabled: false })).toEqual({
+      module: 'demo',
+      enabled: false
+    })
+    expect(calls).toContainEqual(['setEnabled', 'demo', false])
+    expect(await call('get_update_status')).toEqual({ status: 'idle' })
+  })
+
+  it('propose les outils des flux selon les réglages', async () => {
+    const calls = []
+    control = new McpControlServer({ peers: fakePeers() })
+    control.services = {
+      flows: {
+        nodeTypes: () => [{ type: 'inject' }],
+        get: () => ({ flows: [], faults: [], running: false, upToDate: true }),
+        set: (flows, faults, options) => {
+          calls.push(['set', flows, faults, options])
+          return { flows, faults: [] }
+        },
+        deploy: () => ({ running: true, errors: [] }),
+        stop: () => ({ running: false }),
+        restart: () => ({ running: true }),
+        trigger: (node) => ({ triggered: node }),
+        debug: (after, limit) => ({ messages: [], after, limit })
+      }
+    }
+    await start(control, { allowFaults: false, allowWrite: false })
+    const names = async () => (await client.refresh()).tools.map((tool) => tool.name)
+    await connect()
+    expect(await names()).not.toContain('deploy_flows')
+    await control.setSettings({ allowFlows: true })
+    expect(await names()).toEqual(expect.arrayContaining(['get_flows', 'set_flows', 'deploy_flows', 'get_flow_debug']))
+    await call('set_flows', { flows: [{ name: 'A' }] })
+    await control.setSettings({ allowFlowCode: true })
+    await call('set_flows', { flows: [], faults: [] })
+    expect(calls).toEqual([
+      ['set', [{ name: 'A' }], undefined, { allowCode: false }],
+      ['set', [], [], { allowCode: true }]
+    ])
+    expect(await call('trigger_flow_node', { node: 'n-1' })).toEqual({ triggered: 'n-1' })
+    expect(await call('get_flow_debug', { after: 3 })).toEqual({ messages: [], after: 3 })
+  })
+
   it('injecte, liste et retire des défauts', async () => {
     const peers = fakePeers()
     const changes = []
@@ -390,5 +491,131 @@ describe('Pilotage IA de l’application', () => {
     expect(await errorOf(service.setSettings({ enabled: true, port }))).toMatch(/already in use/)
     expect(service.state()).toMatchObject({ settings: { enabled: false }, status: { running: false } })
     expect(service.state().error).toMatch(/already in use/)
+  })
+})
+
+describe('Pilotage IA : flux du simulateur', () => {
+  /** Hôte factice : configuration du simulateur et canaux `simulator:flows:*` d'un vrai FlowRuntime. */
+  function setup(initial = {}) {
+    let config = initial
+    const written = []
+    const runtime = new FlowRuntime({
+      engine: {
+        read: () => ({}),
+        write: (key, value) => written.push([key, value]),
+        releaseFlowFaults: async () => {}
+      },
+      faults: () => config.faults ?? []
+    })
+    const channels = {
+      'simulator:flows:state': () => runtime.state(),
+      'simulator:flows:deploy': (flows) => runtime.deploy(flows),
+      'simulator:flows:stop': () => runtime.stop(),
+      'simulator:flows:restart': () => runtime.restart(),
+      'simulator:flows:inject': (id) => runtime.inject(id),
+      'simulator:flows:nodeStatus': () => runtime.nodeStatuses(),
+      'simulator:flows:debug': () => runtime.debugLog
+    }
+    const host = {
+      active: new Set(['simulator']),
+      configs: new Map([['simulator', { get: () => config }]]),
+      hasChannel: (channel) => channel in channels,
+      call: async (channel, ...args) => channels[channel](...args)
+    }
+    const transfer = { setSection: (id, section, value) => (config = { ...config, [section]: value }) }
+    return { flows: createFlowServices({ host, transfer }), runtime, written, config: () => config }
+  }
+
+  it('vérifie et complète les flux reçus', () => {
+    const [flow] = normalizeFlows([
+      {
+        name: 'A',
+        nodes: [
+          { id: 'n1', type: 'inject' },
+          { id: 'n2', type: 'write', config: { point: 'demo/srv:speed', source: 'fixed', value: 5 } }
+        ],
+        wires: [{ source: 'n1', target: 'n2' }]
+      }
+    ])
+    expect(flow.id).toBeTruthy()
+    expect(flow.nodes[0]).toMatchObject({ id: 'n1', x: 40, y: 60, config: { payloadType: 'number', once: false } })
+    expect(flow.nodes[1]).toMatchObject({ x: 240, config: { point: 'demo/srv:speed', source: 'fixed', value: 5 } })
+    expect(flow.wires).toEqual([{ id: expect.any(String), source: 'n1', port: 0, target: 'n2' }])
+
+    const error = (list, options) => {
+      try {
+        normalizeFlows(list, options)
+        return 'OK'
+      } catch (err) {
+        return err.message
+      }
+    }
+    expect(error([{ nodes: [{ type: 'teleport' }] }])).toBe(t('aiControl.errors.unknownNodeType', { type: 'teleport' }))
+    expect(error([{ nodes: [{ id: 'x', type: 'inject' }] }, { nodes: [{ id: 'x', type: 'debug' }] }])).toBe(
+      t('aiControl.errors.duplicateId', { id: 'x' })
+    )
+    // Un déclencheur n'a pas d'entrée, un nœud debug pas de sortie.
+    const pair = [
+      { id: 'a', type: 'debug' },
+      { id: 'b', type: 'inject' }
+    ]
+    expect(error([{ id: 'f', nodes: pair, wires: [{ source: 'a', target: 'b' }] }])).toMatch(/a → b/)
+    expect(error([{ nodes: [{ id: 'k', type: 'fault', config: { fault: 'nope' } }] }])).toBe(
+      t('aiControl.errors.unknownFlowFault', { node: 'k', fault: 'nope' })
+    )
+    const code = [{ nodes: [{ id: 'fn', type: 'function', config: { code: 'return null' } }] }]
+    expect(error(code)).toBe(t('aiControl.errors.flowCode', { node: 'fn' }))
+    expect(error(code, { allowCode: true })).toBe('OK')
+    expect(error(code, { existingCode: new Map([['fn', 'return null']]) })).toBe('OK')
+  })
+
+  it('enregistre, déploie et pilote les flux', async () => {
+    const { flows, written, config, runtime } = setup({ flows: [] })
+    const saved = flows.set(
+      [
+        {
+          id: 'flow-1',
+          nodes: [
+            { id: 'go', type: 'inject', config: { payloadType: 'number', payload: '7' } },
+            { id: 'w', type: 'write', config: { point: 'demo/srv:speed' } },
+            { id: 'k', type: 'fault', config: { fault: 'f1' } },
+            { id: 'd', type: 'debug' }
+          ],
+          wires: [
+            { source: 'go', target: 'w' },
+            { source: 'w', target: 'd' }
+          ]
+        }
+      ],
+      [{ id: 'f1', module: 'demo', type: 'delay', params: { ms: 10 }, points: ['demo/srv:speed'] }]
+    )
+    expect(config().faults).toEqual([
+      { id: 'f1', name: 'delay', module: 'demo', type: 'delay', params: { ms: 10 }, points: ['srv:speed'], duration: 0 }
+    ])
+    expect(config().flows).toEqual(saved.flows)
+    expect(await flows.get()).toMatchObject({ running: false, upToDate: false })
+
+    expect(await flows.deploy()).toMatchObject({ running: true, flows: 1, errors: [] })
+    expect(await flows.get()).toMatchObject({ running: true, upToDate: true })
+    await flows.trigger('go')
+    await sleep(50)
+    expect(written).toEqual([['demo/srv:speed', 7]])
+    const debug = await flows.debug()
+    expect(debug.messages.map((m) => m.value)).toEqual([7])
+    expect((await flows.debug(debug.lastId)).messages).toEqual([])
+
+    expect(await flows.stop()).toMatchObject({ running: false })
+    await runtime.dispose()
+  })
+
+  it('refuse les flux quand le simulateur est désactivé', async () => {
+    const { flows } = setup()
+    const off = createFlowServices({
+      host: { active: new Set(), configs: new Map(), hasChannel: () => false },
+      transfer: {}
+    })
+    await expect(off.get()).rejects.toThrow(t('aiControl.errors.noSimulator'))
+    expect(() => off.set([])).toThrow(t('aiControl.errors.noSimulator'))
+    expect(flows.nodeTypes().find((n) => n.type === 'switch')).toMatchObject({ inputs: 1, outputs: 'one per rule' })
   })
 })

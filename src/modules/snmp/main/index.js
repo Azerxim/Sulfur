@@ -1,6 +1,6 @@
-import { migrateToInstances } from '@azerxim/sulfur-sdk'
+import { migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances } from '@azerxim/sulfur-sdk/main'
-import { SNMP_MODULE } from '../shared/constants'
+import { DEFAULT_AGENT_CONFIG, SNMP_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { t } from '../shared/i18n'
 import { SnmpAgent } from './agent'
@@ -37,7 +37,9 @@ export const snmpMainModule = {
             onValues: (values) => emit('values', values)
           }),
         busy: (agent) => agent.running,
-        dispose: (agent) => agent.stop()
+        dispose: (agent) => agent.stop(),
+        start: (agent, saved) => agent.start(withDefaults(DEFAULT_AGENT_CONFIG, saved())),
+        stop: (agent) => agent.stop()
       },
       manager: {
         label: () => t('snmp.tabs.manager'),

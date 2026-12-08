@@ -67,6 +67,8 @@ export class ModuleHost {
    * module sans effacer ceux des autres : le module reçoit la réunion de toutes les sources.
    */
   faultSources = new Map()
+  /** Fonctions des canaux enregistrés par ctx.handle, par canal : appelables depuis le process principal (call). */
+  handlers = new Map()
 
   /**
    * Vue des points de `target` donnée au module `caller` : `setFaults` n'y remplace que les défauts
@@ -179,10 +181,35 @@ export class ModuleHost {
     )
   }
 
+  /**
+   * Appelle depuis le process principal le canal `channel` d'un module actif (`<moduleId>:<action>`),
+   * comme le ferait l'interface (pilotage par une IA). Erreur si le canal n'existe pas.
+   */
+  async call(channel, ...args) {
+    const fn = this.handlers.get(channel)
+    if (!fn) throw new Error(t('errors.unknownChannel', { channel }))
+    return fn(...args)
+  }
+
+  /** Le canal existe (module actif qui l'a enregistré). */
+  hasChannel(channel) {
+    return this.handlers.has(channel)
+  }
+
+  /** Événement diffusé à toutes les fenêtres. */
+  broadcast(channel, payload) {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(channel, payload)
+    }
+  }
+
   /** Canaux et points d'un module retirés. */
   release(id) {
     const ctx = this.contexts.get(id)
-    for (const channel of ctx.channels) ipcMain.removeHandler(channel)
+    for (const channel of ctx.channels) {
+      ipcMain.removeHandler(channel)
+      this.handlers.delete(channel)
+    }
     ctx.channels.clear()
     this.apis.delete(id)
     // Défauts reçus par ce module oubliés (il repart sans défaut à sa réactivation) ; ceux qu'il
@@ -268,11 +295,10 @@ export class ModuleHost {
         const channel = `${id}:${action}`
         handleChannel(channel, fn)
         channels.add(channel)
+        host.handlers.set(channel, fn)
       },
       emit(event, payload) {
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) win.webContents.send(`${id}:${event}`, payload)
-        }
+        host.broadcast(`${id}:${event}`, payload)
       },
       log(...args) {
         console.log(`[${id}]`, ...args)

@@ -28,9 +28,12 @@ loadExternalModules()
   .then(() =>
     Promise.all([
       loadModuleConfigs(availableModules().modules.map((m) => m.manifest.id)),
-      loadDisabledModules().then((list) => (preferences.disabledModules = list)),
-      // Serveurs MCP installés : une page chacun dans la barre latérale.
-      loadMcpServers()
+      loadDisabledModules().then((list) => {
+        preferences.disabledModules = list
+        // Serveurs MCP installés : une page chacun dans la barre latérale. Module désactivé (par
+        // défaut) : ses canaux n'existent pas, l'appel ferait journaliser une erreur au process principal.
+        if (!list?.includes('mcp-servers')) return loadMcpServers()
+      })
     ])
   )
   .then(() => {

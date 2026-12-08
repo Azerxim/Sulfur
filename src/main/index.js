@@ -18,7 +18,8 @@ import {
 } from './preferences'
 import { systemMainModule } from './system-info'
 import { updaterMainModule } from './updater'
-import { aiControlMainModule } from './ai-control'
+import { aiControlMainModule, connectAiControl } from './ai-control'
+import { createControlServices } from './ai-control-services'
 import icon from '../../resources/icon.png?asset'
 
 const host = new ModuleHost()
@@ -84,8 +85,12 @@ app.whenReady().then(async () => {
   // Modules intégrés chargés (les modules refusés n'ont ni configuration ni activation) et modules
   // externes chargés : liste relue à chaque usage (actualisation des modules externes).
   const moduleIds = () => [...builtinIds.filter((id) => host.configs.has(id)), ...external.ids()]
-  registerConfigTransfer(host, moduleIds)
-  registerModuleSwitch(host, moduleIds, external)
+  const transfer = registerConfigTransfer(host, moduleIds)
+  const switcher = registerModuleSwitch(host, moduleIds, external)
+  // Pilotage IA : gestion des instances, de la configuration, des modules et des mises à jour.
+  connectAiControl(
+    createControlServices({ host, moduleIds, transfer, switcher, updater: () => updaterMainModule.updater })
+  )
   serveModulePackages(() => external.packages)
   createWindow()
 

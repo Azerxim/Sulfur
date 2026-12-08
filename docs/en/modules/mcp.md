@@ -44,6 +44,31 @@ Claude access to the **data points** of all active modules and can **inject faul
 | `inject_fault`                | Fault in a module: type, settings (`ms`, `code`), targeted points, duration (can be disabled) |
 | `list_faults`, `clear_faults` | Faults injected by the AI, clearing one or all                                                |
 
+Three permissions, off by default, add management tools:
+
+| Tool (permission)                                                        | Purpose                                                            |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `list_instances` (management)                                            | Module instances (servers, clients…), state, endpoint, roles       |
+| `create_instance`, `rename_instance`, `remove_instance` (management)     | Creating, renaming, removing a stopped instance                    |
+| `get_instance_config`, `set_instance_config` (management)                | Saved settings of an instance, by section (merged or replaced)     |
+| `start_instance`, `stop_instance` (management)                           | Starting with the saved settings, stopping                         |
+| `export_config`, `import_config` (management)                            | Configuration of every module, in the export file format           |
+| `list_all_modules`, `set_module_enabled` (modules and updates)           | Enabled modules, enabling and disabling                            |
+| `get_update_status`, `check_update`, `download_update`, `install_update` | Updating Sulfur (installing restarts it)                           |
+| `list_flow_nodes`, `get_flows` (simulator flows)                         | Node types; editor flows, fault table, state, errors               |
+| `set_flows` (simulator flows)                                            | Replacing the editor flows (and the fault table)                   |
+| `deploy_flows`, `stop_flows`, `restart_flows` (simulator flows)          | Deploying, stopping and restarting the flows                       |
+| `trigger_flow_node`, `get_flow_debug` (simulator flows)                  | Firing an inject node, debug messages and node statuses            |
+
+Changes made by the AI (settings, import, modules) show up in the interface at once. A setting changed
+on a running instance applies at its next start. A password the interface does not save (FTP, SFTP,
+OPC UA client…) is missing when the AI starts the instance.
+
+Flows sent with `set_flows` are checked (node types, wires, referenced faults) and completed (ids,
+positions, default settings); they only run after `deploy_flows`, as with the Deploy button. A function
+node runs JavaScript inside Sulfur without real isolation: the AI can only add or change one when the
+**Function nodes** setting is on (unchanged ones from the editor are still accepted).
+
 The tab gives the Claude Code command
 (`claude mcp add --transport http sulfur http://127.0.0.1:3200/mcp`) and the JSON configuration for
 other clients, and lists injected faults (each can be cleared), reachable modules and the request log.

@@ -2,19 +2,85 @@ import { useEffect, useState } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faBroom, faCopy, faKey, faRotate, faTrashCan, faXmark } from '@fortawesome/free-solid-svg-icons'
 import { formatTime } from '@azerxim/sulfur-sdk'
-import { Button, Card, CommitInput, ErrorBanner, StatusDot } from '@azerxim/sulfur-sdk/ui'
+import { Button, Card, CommitInput, ErrorBanner, Input, StatusDot } from '@azerxim/sulfur-sdk/ui'
 import { useAiControl } from '../../ai-control'
 import { useI18n } from '../../preferences'
 import { SettingRow, Switch } from './shared'
 
 const LEVELS = { info: 'text-slate-400', warn: 'text-amber-300', error: 'text-red-300' }
 
-/** Adresse annoncée avant le démarrage (même règle que le process principal). */
+/** Adresse annoncée aux clients (même règle que endpointUrl du process principal). */
 function previewUrl({ host, port, path }) {
-  const shown = !host || host === '0.0.0.0' ? '127.0.0.1' : host
-  const p = String(path || '/mcp')
+  const h = String(host ?? '').trim()
+  const shown = !h || h === '0.0.0.0' ? '127.0.0.1' : h === '::' ? '[::1]' : h.includes(':') ? `[${h}]` : h
+  const p = String(path ?? '').trim() || '/mcp'
   return `http://${shown}:${port}${p.startsWith('/') ? p : `/${p}`}`
 }
+
+const LISTEN_KEYS = ['host', 'port', 'path']
+
+/**
+ * Champs de l'adresse d'écoute : saisie gardée en brouillon (pour actualiser les liens pendant la frappe),
+ * appliquée à la sortie du champ ou sur Entrée, annulée sur Échap.
+ */
+function useListenDraft(settings, apply) {
+  const [draft, setDraft] = useState({})
+  const value = (key) => draft[key] ?? String(settings[key] ?? '')
+  const discard = (key) => setDraft(({ [key]: _, ...rest }) => rest)
+  const commit = (key) => {
+    if (!(key in draft)) return
+    const raw = draft[key]
+    if (raw === String(settings[key] ?? '')) return discard(key)
+    const patch =
+      key === 'host' ? { host: raw.trim() || '127.0.0.1' } : key === 'port' ? { port: Number(raw) } : { path: raw }
+    // Brouillon gardé jusqu'à la réponse : ni retour visible à l'ancienne valeur, ni liens qui sautent.
+    Promise.resolve(apply(patch)).finally(() => discard(key))
+  }
+  const inputProps = (key) => ({
+    value: value(key),
+    onChange: (e) => setDraft((d) => ({ ...d, [key]: e.target.value })),
+    onBlur: () => commit(key),
+    onKeyDown: (e) => {
+      if (e.key === 'Enter') e.currentTarget.blur()
+      if (e.key === 'Escape') discard(key)
+    }
+  })
+  const listen = Object.fromEntries(LISTEN_KEYS.map((key) => [key, value(key)]))
+  const edited = LISTEN_KEYS.some((key) => key in draft && draft[key] !== String(settings[key] ?? ''))
+  return { inputProps, listen, edited }
+}
+
+/** Outils de gestion, d'administration et des flux (voir control.js du module MCP). */
+const MANAGE_TOOLS = [
+  'list_instances',
+  'create_instance',
+  'rename_instance',
+  'remove_instance',
+  'get_instance_config',
+  'set_instance_config',
+  'start_instance',
+  'stop_instance',
+  'export_config',
+  'import_config'
+]
+const ADMIN_TOOLS = [
+  'list_all_modules',
+  'set_module_enabled',
+  'get_update_status',
+  'check_update',
+  'download_update',
+  'install_update'
+]
+const FLOW_TOOLS = [
+  'list_flow_nodes',
+  'get_flows',
+  'set_flows',
+  'deploy_flows',
+  'stop_flows',
+  'restart_flows',
+  'trigger_flow_node',
+  'get_flow_debug'
+]
 
 const newToken = () => crypto.randomUUID().replaceAll('-', '')
 
@@ -149,7 +215,10 @@ function ScopeCard({ preview, settings }) {
     'list_points',
     'read_points',
     ...(settings.allowWrite ? ['write_point'] : []),
-    ...(settings.allowFaults ? ['list_faults', 'inject_fault', 'clear_faults'] : [])
+    ...(settings.allowFaults ? ['list_faults', 'inject_fault', 'clear_faults'] : []),
+    ...(settings.allowManage ? MANAGE_TOOLS : []),
+    ...(settings.allowAdmin ? ADMIN_TOOLS : []),
+    ...(settings.allowFlows ? FLOW_TOOLS : [])
   ]
   return (
     <Card
@@ -265,11 +334,14 @@ export default function AiControlTab() {
     }
   }
 
+  const apply = (patch) => run(() => setSettings(patch))
+  const { inputProps, listen, edited } = useListenDraft(state?.settings ?? {}, apply)
+
   if (!state) return null
   const { settings, status, faults } = state
   const running = status.running
-  const apply = (patch) => run(() => setSettings(patch))
-  const url = status.endpoint ?? previewUrl(settings)
+  // Liens : adresse en cours de saisie, sinon celle du serveur démarré, sinon celle des réglages.
+  const url = edited ? previewUrl(listen) : (status.endpoint ?? previewUrl(settings))
 
   return (
     <>
@@ -299,28 +371,25 @@ export default function AiControlTab() {
           </SettingRow>
           <SettingRow label={t('settings.aiControl.address')} hint={t('settings.aiControl.addressHint')}>
             <div className="flex items-center gap-2">
-              <CommitInput
+              <Input
                 className="w-36 font-mono"
                 aria-label={t('settings.aiControl.host')}
                 title={t('settings.aiControl.host')}
-                value={settings.host}
-                onCommit={(host) => apply({ host: host.trim() || '127.0.0.1' })}
+                {...inputProps('host')}
               />
               <span className="text-slate-500">:</span>
-              <CommitInput
+              <Input
                 className="w-20 font-mono"
                 type="number"
                 aria-label={t('settings.aiControl.port')}
                 title={t('settings.aiControl.port')}
-                value={settings.port}
-                onCommit={(port) => apply({ port: Number(port) })}
+                {...inputProps('port')}
               />
-              <CommitInput
+              <Input
                 className="w-24 font-mono"
                 aria-label={t('settings.aiControl.path')}
                 title={t('settings.aiControl.path')}
-                value={settings.path}
-                onCommit={(path) => apply({ path })}
+                {...inputProps('path')}
               />
             </div>
           </SettingRow>
@@ -356,6 +425,38 @@ export default function AiControlTab() {
               checked={!!settings.allowFaults}
               disabled={busy}
               onChange={(allowFaults) => apply({ allowFaults })}
+            />
+          </SettingRow>
+          <SettingRow label={t('settings.aiControl.allowManage')} hint={t('settings.aiControl.allowManageHint')}>
+            <Switch
+              label={t('settings.aiControl.allowManage')}
+              checked={!!settings.allowManage}
+              disabled={busy}
+              onChange={(allowManage) => apply({ allowManage })}
+            />
+          </SettingRow>
+          <SettingRow label={t('settings.aiControl.allowAdmin')} hint={t('settings.aiControl.allowAdminHint')}>
+            <Switch
+              label={t('settings.aiControl.allowAdmin')}
+              checked={!!settings.allowAdmin}
+              disabled={busy}
+              onChange={(allowAdmin) => apply({ allowAdmin })}
+            />
+          </SettingRow>
+          <SettingRow label={t('settings.aiControl.allowFlows')} hint={t('settings.aiControl.allowFlowsHint')}>
+            <Switch
+              label={t('settings.aiControl.allowFlows')}
+              checked={!!settings.allowFlows}
+              disabled={busy}
+              onChange={(allowFlows) => apply({ allowFlows })}
+            />
+          </SettingRow>
+          <SettingRow label={t('settings.aiControl.allowFlowCode')} hint={t('settings.aiControl.allowFlowCodeHint')}>
+            <Switch
+              label={t('settings.aiControl.allowFlowCode')}
+              checked={!!settings.allowFlows && !!settings.allowFlowCode}
+              disabled={busy || !settings.allowFlows}
+              onChange={(allowFlowCode) => apply({ allowFlowCode })}
             />
           </SettingRow>
         </div>

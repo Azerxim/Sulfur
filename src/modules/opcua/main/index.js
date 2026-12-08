@@ -1,9 +1,9 @@
-import { migrateToInstances } from '@azerxim/sulfur-sdk'
+import { migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances, hashPassword } from '@azerxim/sulfur-sdk/main'
 import { join } from 'path'
 import { BrowserWindow, dialog, shell } from 'electron'
 import { t } from '../shared/i18n'
-import { OPCUA_MODULE } from '../shared/constants'
+import { DEFAULT_CLIENT_SECURITY, DEFAULT_SERVER_CONFIG, OPCUA_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { PkiStore } from './pki'
 import { SimulationServer } from './server'
@@ -17,6 +17,9 @@ const migrateConfig = (config) =>
     server: { sections: ['server', 'nodesets'], name: `${t('ui.server')} 1` },
     client: { sections: ['clientEndpoint', 'clientSecurity'], name: `${t('ui.client')} 1` }
   })
+
+/** Adresse par défaut du panneau client (section `clientEndpoint`). */
+const DEFAULT_ENDPOINT = 'opc.tcp://localhost:4840/UA/Sulfur'
 
 let instances = null
 
@@ -51,7 +54,14 @@ export const opcuaMainModule = {
             (values) => emit('values', values)
           ),
         busy: (server) => server.status().running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        // Comme le panneau : NodeSets enregistrés à part (section `nodesets`) joints à la configuration.
+        start: (server, saved) =>
+          server.start({
+            ...withDefaults(DEFAULT_SERVER_CONFIG, saved()),
+            nodesets: withDefaults([], saved('nodesets'))
+          }),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ui.client'),
@@ -63,7 +73,13 @@ export const opcuaMainModule = {
             (event) => emit('event', event)
           ),
         busy: (client) => client.status().connected,
-        dispose: (client) => client.disconnect()
+        dispose: (client) => client.disconnect(),
+        start: (client, saved) =>
+          client.connect(
+            withDefaults(DEFAULT_ENDPOINT, saved('clientEndpoint')),
+            withDefaults(DEFAULT_CLIENT_SECURITY, saved('clientSecurity'))
+          ),
+        stop: (client) => client.disconnect()
       }
     })
 

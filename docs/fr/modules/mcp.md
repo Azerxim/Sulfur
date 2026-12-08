@@ -46,6 +46,32 @@ défauts** :
 | `inject_fault`                    | Défaut dans un module : type, réglages (`ms`, `code`), points visés, durée (désactivable) |
 | `list_faults`, `clear_faults`     | Défauts injectés par l'IA, retrait d'un défaut ou de tous                                  |
 
+Trois autorisations, désactivées par défaut, ajoutent des outils de gestion :
+
+| Outil (autorisation)                                                     | Rôle                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `list_instances` (gestion)                                               | Instances des modules (serveurs, clients…), état, point d'accès, rôles   |
+| `create_instance`, `rename_instance`, `remove_instance` (gestion)        | Création, renommage, suppression d'une instance arrêtée                  |
+| `get_instance_config`, `set_instance_config` (gestion)                   | Réglages enregistrés d'une instance, par section (fusion ou remplacement) |
+| `start_instance`, `stop_instance` (gestion)                              | Démarrage avec les réglages enregistrés, arrêt                           |
+| `export_config`, `import_config` (gestion)                               | Configuration de tous les modules, au format du fichier d'export         |
+| `list_all_modules`, `set_module_enabled` (modules et mises à jour)       | Modules activés ou non, activation et désactivation                      |
+| `get_update_status`, `check_update`, `download_update`, `install_update` | Mise à jour de Sulfur (l'installation le redémarre)                      |
+| `list_flow_nodes`, `get_flows` (flux du simulateur)                      | Types de nœuds ; flux de l'éditeur, table des défauts, état, erreurs     |
+| `set_flows` (flux du simulateur)                                         | Remplacement des flux de l'éditeur (et de la table des défauts)          |
+| `deploy_flows`, `stop_flows`, `restart_flows` (flux du simulateur)       | Déploiement, arrêt et relance des flux                                   |
+| `trigger_flow_node`, `get_flow_debug` (flux du simulateur)               | Déclenchement d'un nœud déclencheur, messages de débogage et statuts     |
+
+Les changements faits par l'IA (réglages, import, modules) apparaissent aussitôt dans l'interface. Un
+réglage modifié sur une instance en marche s'applique à son prochain démarrage. Un mot de passe que
+l'interface n'enregistre pas (client FTP, SFTP, OPC UA…) manque au démarrage par l'IA.
+
+Les flux reçus par `set_flows` sont vérifiés (types de nœuds, fils, défauts désignés) et complétés
+(identifiants, positions, réglages par défaut) ; ils ne tournent qu'après `deploy_flows`, comme avec le
+bouton Déployer. Un nœud fonction exécute du JavaScript dans Sulfur sans réelle isolation : l'IA ne peut
+en ajouter ou en modifier que si le réglage **Nœuds fonction** est activé (ceux de l'éditeur, inchangés,
+restent acceptés).
+
 L'onglet donne la commande pour Claude Code
 (`claude mcp add --transport http sulfur http://127.0.0.1:3200/mcp`) et la configuration JSON des
 autres clients ; il liste les défauts injectés (retirables un par un), les modules accessibles et le

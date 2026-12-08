@@ -109,7 +109,8 @@ export default {
       faultStatus: 'HTTP {status} renvoyé à {method} (défaut injecté)',
       faultException: 'Erreur JSON-RPC {code} renvoyée à {method} (défaut injecté)',
       faultInjected: 'Défaut {id} injecté : {type} dans {module}',
-      faultsCleared: 'Défaut(s) retiré(s) : {ids}'
+      faultsCleared: 'Défaut(s) retiré(s) : {ids}',
+      adminCall: 'Action du pilotage : {tool}'
     },
     errors: {
       invalidPort: 'Port invalide (1 à 65535)',

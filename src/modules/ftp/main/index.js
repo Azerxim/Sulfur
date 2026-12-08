@@ -1,9 +1,13 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import fs from 'fs/promises'
 import { join } from 'path'
-import { migrateToInstances } from '@azerxim/sulfur-sdk'
+import { migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances, ensureCertificate, hashPassword } from '@azerxim/sulfur-sdk/main'
-import { FTP_MODULE } from '../shared/constants'
+import { DEFAULT_CLIENT_CONFIG, DEFAULT_SERVER_CONFIG, FTP_MODULE } from '../shared/constants'
+import {
+  DEFAULT_CLIENT_CONFIG as DEFAULT_SFTP_CLIENT_CONFIG,
+  DEFAULT_SERVER_CONFIG as DEFAULT_SFTP_SERVER_CONFIG
+} from '../shared/sftp'
 import '../shared/locales'
 import { FtpServer } from './ftp/server'
 import { FtpClient } from './ftp/client'
@@ -56,7 +60,9 @@ export const ftpMainModule = {
             onLog: (entry) => emit('log', entry)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ftp.tabs.ftpClient'),
@@ -66,7 +72,9 @@ export const ftpMainModule = {
             onDialog: (entry) => emit('dialog', entry)
           }),
         busy: (client) => client.status().connected,
-        dispose: (client) => client.disconnect()
+        dispose: (client) => client.disconnect(),
+        start: (client, saved) => client.connect(withDefaults(DEFAULT_CLIENT_CONFIG, saved())),
+        stop: (client) => client.disconnect()
       },
       sftpServer: {
         label: () => t('ftp.tabs.sftpServer'),
@@ -76,13 +84,17 @@ export const ftpMainModule = {
             onLog: (entry) => emit('log', entry)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SFTP_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       sftpClient: {
         label: () => t('ftp.tabs.sftpClient'),
         create: (_instance, { emit }) => new SftpClient({ onStatus: (status) => emit('status', status) }),
         busy: (client) => client.status().connected,
-        dispose: (client) => client.disconnect()
+        dispose: (client) => client.disconnect(),
+        start: (client, saved) => client.connect(withDefaults(DEFAULT_SFTP_CLIENT_CONFIG, saved())),
+        stop: (client) => client.disconnect()
       }
     })
 

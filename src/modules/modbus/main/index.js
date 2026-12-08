@@ -1,7 +1,8 @@
 import { join } from 'path'
+import { withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances } from '@azerxim/sulfur-sdk/main'
 import { shell } from 'electron'
-import { MODBUS_MODULE } from '../shared/constants'
+import { DEFAULT_CLIENT_CONFIG, DEFAULT_SERVER_CONFIG, MODBUS_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { ModbusPki } from './pki'
 import { ModbusServer } from './server'
@@ -43,7 +44,9 @@ export const modbusMainModule = {
             onLog: (entry) => emit('log', entry)
           }),
         busy: (server) => server.status().running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ui.client'),
@@ -53,7 +56,9 @@ export const modbusMainModule = {
             onData: (data) => emit('data', data)
           }),
         busy: (client) => client.status().connected,
-        dispose: (client) => client.disconnect()
+        dispose: (client) => client.disconnect(),
+        start: (client, saved) => client.connect(withDefaults(DEFAULT_CLIENT_CONFIG, saved())),
+        stop: (client) => client.disconnect()
       }
     })
 

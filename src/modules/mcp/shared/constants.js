@@ -77,7 +77,15 @@ export const DEFAULT_CONTROL_CONFIG = {
   path: '/mcp',
   token: '',
   allowWrite: true,
-  allowFaults: true
+  allowFaults: true,
+  // Instances (création, réglages, démarrage, arrêt) et import / export de la configuration.
+  allowManage: false,
+  // Activation des modules et mises à jour de Sulfur.
+  allowAdmin: false,
+  // Flux du simulateur (modification, déploiement, pilotage).
+  allowFlows: false,
+  // Nœuds fonction écrits par l'IA : leur code JavaScript s'exécute dans Sulfur.
+  allowFlowCode: false
 }
 
 export const DEFAULT_CLIENT_CONFIG = {

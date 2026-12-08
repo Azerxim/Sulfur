@@ -76,7 +76,8 @@ export default {
     readOnlyPoint: 'Point en lecture seule : {id}',
     unknownInstance: 'Instance inconnue : {id}',
     unknownRole: "Type d'instance inconnu : {role}",
-    instanceBusy: '« {name} » est en marche : arrêtez-le avant de le supprimer'
+    instanceBusy: '« {name} » est en marche : arrêtez-le avant de le supprimer',
+    cannotStart: 'Les instances de type {role} ne peuvent pas être démarrées ainsi'
   },
   simulations: {
     none: 'Statique',

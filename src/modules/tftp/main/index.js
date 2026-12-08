@@ -1,9 +1,9 @@
-import { migrateToInstances } from '@azerxim/sulfur-sdk'
+import { migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances } from '@azerxim/sulfur-sdk/main'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import fs from 'fs/promises'
 import { join } from 'path'
-import { TFTP_MODULE } from '../shared/constants'
+import { DEFAULT_SERVER_CONFIG, TFTP_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { TftpServer } from './server'
 import { TftpClient } from './client'
@@ -42,7 +42,9 @@ export const tftpMainModule = {
             onLog: (entry) => emit('log', entry)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ui.client'),

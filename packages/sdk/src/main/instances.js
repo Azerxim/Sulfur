@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto'
 import { t } from '../i18n.js'
-import { INSTANCES_SECTION, instancesOf, nextInstanceName } from '../instances.js'
+import { INSTANCES_SECTION, instanceSection, instancesOf, nextInstanceName } from '../instances.js'
 
 /**
  * Instances d'un module (serveurs, clients… en nombre libre), côté process principal.
@@ -12,14 +12,21 @@ import { INSTANCES_SECTION, instancesOf, nextInstanceName } from '../instances.j
  *    diffuse aussi `<moduleId>:<role>:status` avec l'état de toutes les instances du rôle ;
  *  - `busy(object)` : instance en marche (serveur démarré, client connecté) : ni suppression, ni
  *    import de configuration ;
- *  - `dispose(object)` : arrêt de l'instance (suppression, arrêt du module).
+ *  - `dispose(object)` : arrêt de l'instance (suppression, arrêt du module) ;
+ *  - `start(object, saved)` (facultatif) : démarre l'instance (serveur démarré, client connecté) avec
+ *    ses réglages enregistrés, comme le bouton de son panneau ; `saved(section = role)` donne la
+ *    section `<section>:<id>` de la configuration du module (undefined si absente). Sert au pilotage
+ *    de Sulfur par une IA ;
+ *  - `stop(object)` (facultatif) : arrêt de l'instance, l'objet restant utilisable (bouton Arrêter).
  *
  * La liste est la section `instances` de la configuration du module (voir instances.js) ; elle est
  * relue à chaque accès, si bien qu'un import ou une réinitialisation de la configuration est pris
  * en compte sans autre action.
  *
  * Canaux enregistrés : `instances:list`, `instances:create` (role, name?), `instances:rename` (id,
- * name), `instances:remove` (id), et pour chaque rôle `<role>:status` (id : état de l'instance ;
+ * name), `instances:remove` (id), `instances:stopAll` (arrête les instances en marche, renvoie leur
+ * nombre), `instances:roles` (`[{ role, label, startable }]`), `instances:start` (id) et
+ * `instances:stop` (id) (rôles qui ont `start` / `stop`), et pour chaque rôle `<role>:status` (id : état de l'instance ;
  * sans id : `[{ instance, name, ...état }]` de toutes ses instances). Événement `instances` (liste)
  * à chaque changement. `handle(role, action, fn)` enregistre `<role>:<action>`, appelé depuis
  * l'interface avec l'identifiant de l'instance en premier argument : `fn(objet, ...args)`.
@@ -138,6 +145,46 @@ export function defineInstances(ctx, roles) {
     live.delete(id)
     await Promise.resolve(roles[entry.role].dispose?.(entry.object)).catch(() => {})
     changed(entry.role)
+  })
+
+  // Arrêt des instances en marche (vue d'ensemble) : `dispose`, puis objet neuf recréé à l'arrêt, `dispose`
+  // pouvant rendre l'objet inutilisable (client fermé…). Réglages et liste des instances inchangés.
+  ctx.handle('instances:stopAll', async () => {
+    sync()
+    const stopping = [...live].filter(([, entry]) => isBusy(entry))
+    for (const [id] of stopping) live.delete(id)
+    await Promise.all(
+      stopping.map(([, entry]) => Promise.resolve(roles[entry.role].dispose?.(entry.object)).catch(() => {}))
+    )
+    changed(...stopping.map(([, entry]) => entry.role))
+    return stopping.length
+  })
+
+  ctx.handle('instances:roles', () =>
+    Object.entries(roles).map(([role, spec]) => ({ role, label: spec.label(), startable: !!spec.start }))
+  )
+
+  ctx.handle('instances:start', async (id) => {
+    const entry = entryOf(id)
+    const spec = roles[entry.role]
+    if (!spec.start) throw new Error(t('errors.cannotStart', { role: entry.role }))
+    const saved = (section = entry.role) => ctx.config()[instanceSection(section, id)]
+    await spec.start(entry.object, saved)
+    return statusOf(entry.object)
+  })
+
+  ctx.handle('instances:stop', async (id) => {
+    const entry = entryOf(id)
+    const spec = roles[entry.role]
+    if (spec.stop) await spec.stop(entry.object)
+    else if (isBusy(entry)) {
+      // Sans `stop` : arrêt par `dispose` et objet neuf (comme instances:stopAll).
+      live.delete(id)
+      await Promise.resolve(spec.dispose?.(entry.object)).catch(() => {})
+      changed(entry.role)
+      return statusOf(entryOf(id).object)
+    }
+    return statusOf(entry.object)
   })
 
   for (const role of Object.keys(roles)) {

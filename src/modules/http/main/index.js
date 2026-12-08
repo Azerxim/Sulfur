@@ -1,7 +1,7 @@
-import { instanceSection, migrateToInstances } from '@azerxim/sulfur-sdk'
+import { instanceSection, migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances, ensureCertificate, hashPassword } from '@azerxim/sulfur-sdk/main'
 import { join } from 'path'
-import { HTTP_MODULE } from '../shared/constants'
+import { DEFAULT_SERVER_CONFIG, HTTP_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { t } from '../shared/i18n'
 import { HttpServer, SERVER_COMMON_NAME } from './server'
@@ -39,7 +39,9 @@ export const httpMainModule = {
             onLog: (entry) => emit('log', entry)
           }),
         busy: (server) => server.status().running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ui.client'),

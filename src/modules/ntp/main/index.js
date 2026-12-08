@@ -1,6 +1,6 @@
 import { defineInstances } from '@azerxim/sulfur-sdk/main'
-import { migrateToInstances } from '@azerxim/sulfur-sdk'
-import { NTP_MODULE } from '../shared/constants'
+import { migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
+import { DEFAULT_CLIENT_CONFIG, DEFAULT_SERVER_CONFIG, NTP_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { NtpServer } from './server'
 import { NtpClient } from './client'
@@ -36,7 +36,9 @@ export const ntpMainModule = {
             onLog: (entry) => emit('log', entry)
           }),
         busy: (server) => server.status().running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ui.client'),
@@ -46,7 +48,9 @@ export const ntpMainModule = {
             onResult: (result) => emit('result', result)
           }),
         busy: (client) => client.status().polling,
-        dispose: (client) => client.stopPolling()
+        dispose: (client) => client.stopPolling(),
+        start: (client, saved) => client.startPolling(withDefaults(DEFAULT_CLIENT_CONFIG, saved())),
+        stop: (client) => client.stopPolling()
       }
     })
 

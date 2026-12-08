@@ -1,7 +1,7 @@
-import { migrateToInstances } from '@azerxim/sulfur-sdk'
+import { migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances, ensureCertificate, hashPassword } from '@azerxim/sulfur-sdk/main'
 import { join } from 'path'
-import { MQTT_MODULE } from '../shared/constants'
+import { DEFAULT_CLIENT_CONFIG, DEFAULT_SERVER_CONFIG, MQTT_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { t } from '../shared/i18n'
 import { MqttServer } from './server'
@@ -41,7 +41,9 @@ export const mqttMainModule = {
             onValues: (values) => emit('values', values)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ui.client'),
@@ -51,7 +53,9 @@ export const mqttMainModule = {
             onMessages: (batch) => emit('messages', batch)
           }),
         busy: (client) => !!client.client,
-        dispose: (client) => client.disconnect()
+        dispose: (client) => client.disconnect(),
+        start: (client, saved) => client.connect(withDefaults(DEFAULT_CLIENT_CONFIG, saved())),
+        stop: (client) => client.disconnect()
       }
     })
 

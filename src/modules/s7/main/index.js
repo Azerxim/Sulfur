@@ -1,6 +1,6 @@
-import { instanceSection, migrateToInstances } from '@azerxim/sulfur-sdk'
+import { instanceSection, migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances } from '@azerxim/sulfur-sdk/main'
-import { S7_MODULE } from '../shared/constants'
+import { DEFAULT_CLIENT_CONFIG, DEFAULT_SERVER_CONFIG, S7_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { t } from '../shared/i18n'
 import { S7Server } from './server'
@@ -37,7 +37,9 @@ export const s7MainModule = {
             onLog: (entry) => emit('log', entry)
           }),
         busy: (server) => server.status().running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ui.client'),
@@ -53,7 +55,9 @@ export const s7MainModule = {
           return client
         },
         busy: (client) => client.status().connected,
-        dispose: (client) => client.disconnect()
+        dispose: (client) => client.disconnect(),
+        start: (client, saved) => client.connect(withDefaults(DEFAULT_CLIENT_CONFIG, saved())),
+        stop: (client) => client.disconnect()
       }
     })
 

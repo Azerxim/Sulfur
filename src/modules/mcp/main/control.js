@@ -16,10 +16,293 @@ const INSTRUCTIONS =
   'Call list_modules, then list_points to discover keys, read_points to read current values and ' +
   'write_point to change a writable value. A value is null when its server is stopped or its client disconnected. ' +
   'When enabled, inject_fault makes a simulated server misbehave (delay, no response, connection cut, ' +
-  'protocol error…) to test how clients react; always clear the faults you injected (clear_faults) when done.'
+  'protocol error…) to test how clients react; always clear the faults you injected (clear_faults) when done. ' +
+  'When enabled, the instance tools manage the servers and clients of each module (list_instances, ' +
+  'create_instance, set_instance_config, start_instance, stop_instance…) and export_config / import_config ' +
+  'save or restore the configuration of every module. Admin tools enable or disable modules (list_all_modules, ' +
+  'set_module_enabled) and update Sulfur (check_update, download_update, install_update: Sulfur restarts). ' +
+  'Flow tools build and run simulator flows (Node-RED-like nodes wired together that write points, ramp values, ' +
+  'trigger faults…): list_flow_nodes, get_flows, set_flows, deploy_flows (needed for edits to take effect), ' +
+  'trigger_flow_node, get_flow_debug, stop_flows.'
 
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value })
 const failure = (message) => ({ content: [{ type: 'text', text: message }], isError: true })
+
+const MODULE_ARG = { type: 'string', description: 'Module id (from list_instances or list_all_modules)' }
+const INSTANCE_ARG = { type: 'string', description: 'Instance id (from list_instances)' }
+const instanceSchema = (properties = {}, required = []) => ({
+  type: 'object',
+  properties: { module: MODULE_ARG, instance: INSTANCE_ARG, ...properties },
+  required: ['module', 'instance', ...required]
+})
+const EMPTY_SCHEMA = { type: 'object', properties: {} }
+
+/**
+ * Outils de gestion (réglage allowManage) : instances des modules et configuration.
+ * `services.instances` et `services.config` : voir createControlServices (process principal).
+ */
+const MANAGE_TOOLS = [
+  {
+    name: 'list_instances',
+    title: 'List module instances',
+    description:
+      'Servers, clients… of the modules (instances), with their state and endpoint. "startable": start_instance ' +
+      'can start it. Also returns the roles each module accepts for create_instance.',
+    inputSchema: { type: 'object', properties: { module: { ...MODULE_ARG, description: 'Only this module' } } },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'create_instance',
+    title: 'Create an instance',
+    description: 'Adds an instance (server, client…) to a module; role: one of the roles given by list_instances.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        module: MODULE_ARG,
+        role: { type: 'string', description: 'Instance role, e.g. server or client' },
+        name: { type: 'string', description: 'Display name (default: "<Role> <n>")' }
+      },
+      required: ['module', 'role']
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false }
+  },
+  {
+    name: 'rename_instance',
+    title: 'Rename an instance',
+    description: 'Changes the display name of an instance.',
+    inputSchema: instanceSchema({ name: { type: 'string' } }, ['name']),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: 'remove_instance',
+    title: 'Remove an instance',
+    description: 'Deletes a stopped instance and its settings.',
+    inputSchema: instanceSchema(),
+    annotations: { readOnlyHint: false, destructiveHint: true }
+  },
+  {
+    name: 'get_instance_config',
+    title: 'Read instance settings',
+    description:
+      'Saved settings of an instance, by section (the main section is named after its role, e.g. "server"). ' +
+      'Sections absent here use the module defaults.',
+    inputSchema: instanceSchema(),
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'set_instance_config',
+    title: 'Change instance settings',
+    description:
+      'Changes the saved settings of an instance (port, address, points…). By default the given object is merged ' +
+      'into the section (top-level keys replaced); merge=false replaces the whole section. A running instance ' +
+      'keeps its settings until it is restarted (stop_instance then start_instance).',
+    inputSchema: instanceSchema(
+      {
+        section: { type: 'string', description: 'Section name (default: the instance role)' },
+        config: { description: 'Settings (an object, merged into the section unless merge is false)' },
+        merge: { type: 'boolean', description: 'Merge into the existing section (default true)' }
+      },
+      ['config']
+    ),
+    annotations: { readOnlyHint: false, destructiveHint: false }
+  },
+  {
+    name: 'start_instance',
+    title: 'Start an instance',
+    description: 'Starts a server or connects a client with its saved settings (as its Start / Connect button).',
+    inputSchema: instanceSchema(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: 'stop_instance',
+    title: 'Stop an instance',
+    description: 'Stops a server or disconnects a client.',
+    inputSchema: instanceSchema(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: 'export_config',
+    title: 'Export the configuration',
+    description:
+      'Configuration of every module (instances and their settings), in the Sulfur configuration file format. ' +
+      'Keep the returned "bundle" to restore it with import_config.',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'import_config',
+    title: 'Import a configuration',
+    description:
+      'Replaces the configuration of the modules found in a bundle produced by export_config (or a Sulfur ' +
+      'configuration file). Refused while a server or client is running: stop them first.',
+    inputSchema: {
+      type: 'object',
+      properties: { bundle: { type: 'object', description: 'Configuration bundle ({ format: "sulfur-config", … })' } },
+      required: ['bundle']
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true }
+  }
+]
+
+/** Outils d'administration (réglage allowAdmin) : activation des modules et mises à jour. */
+const ADMIN_TOOLS = [
+  {
+    name: 'list_all_modules',
+    title: 'List all modules',
+    description:
+      'Every Sulfur module, enabled or not. "switchable": set_module_enabled can change it; "busy": it has a ' +
+      'running server or client (it cannot be disabled).',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'set_module_enabled',
+    title: 'Enable or disable a module',
+    description: 'Enables or disables a module (refused for a module with a running server or client).',
+    inputSchema: {
+      type: 'object',
+      properties: { module: MODULE_ARG, enabled: { type: 'boolean' } },
+      required: ['module', 'enabled']
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: 'get_update_status',
+    title: 'Update status',
+    description:
+      'Current version and update state: idle, checking, available (version), not-available, downloading ' +
+      '(progress %), downloaded, error.',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'check_update',
+    title: 'Check for updates',
+    description: 'Looks for a newer Sulfur release.',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: true, openWorldHint: true }
+  },
+  {
+    name: 'download_update',
+    title: 'Download the update',
+    description: 'Starts downloading the available update; follow its progress with get_update_status.',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true }
+  },
+  {
+    name: 'install_update',
+    title: 'Install the update',
+    description:
+      'Installs the downloaded update: Sulfur quits, installs it and restarts. This MCP server is unavailable ' +
+      'meanwhile; reconnect afterwards.',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: false, destructiveHint: true }
+  }
+]
+
+const FLOWS_ARG = {
+  type: 'array',
+  description:
+    'Every flow of the editor (replaces them all): [{ id, name, disabled, nodes: [{ id, type, name, x, y, ' +
+    'config }], wires: [{ source, port, target }] }]. Missing ids and positions are generated, missing config ' +
+    'fields take the node defaults. Point keys as in list_points.',
+  items: { type: 'object' }
+}
+
+/**
+ * Outils des flux du simulateur (réglage allowFlows ; nœuds fonction nouveaux ou modifiés : allowFlowCode).
+ * `services.flows` : voir createFlowServices (process principal).
+ */
+const FLOW_TOOLS = [
+  {
+    name: 'list_flow_nodes',
+    title: 'List flow node types',
+    description:
+      'Node types of the simulator flows: inputs, outputs, default config and what each one does. A message ' +
+      '{ payload, topic, … } travels from a node output to the nodes wired to it.',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'get_flows',
+    title: 'Read the simulator flows',
+    description:
+      'Flows of the simulator editor, its fault table (ids used by fault nodes), whether flows are running, ' +
+      'nodes in error, and upToDate: false when the editor changed since the last deploy.',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'set_flows',
+    title: 'Edit the simulator flows',
+    description:
+      'Replaces the flows of the simulator editor (read them first with get_flows and send them all back). ' +
+      'Optionally replaces the fault table too. Does not deploy: call deploy_flows afterwards.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flows: FLOWS_ARG,
+        faults: {
+          type: 'array',
+          description:
+            'Fault table (replaces it): [{ id, name, module, type, params, points, duration }], as for inject_fault',
+          items: { type: 'object' }
+        }
+      },
+      required: ['flows']
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true }
+  },
+  {
+    name: 'deploy_flows',
+    title: 'Deploy the simulator flows',
+    description:
+      'Deploys the editor flows and starts them (stops the previous ones and the faults they activated). ' +
+      'Returns the nodes in error.',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: 'stop_flows',
+    title: 'Stop the simulator flows',
+    description: 'Stops the deployed flows and clears the faults they activated (they stay deployed).',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true }
+  },
+  {
+    name: 'restart_flows',
+    title: 'Restart the simulator flows',
+    description: 'Restarts the deployed flows (as deployed, without the editor changes not yet deployed).',
+    inputSchema: EMPTY_SCHEMA,
+    annotations: { readOnlyHint: false, destructiveHint: false }
+  },
+  {
+    name: 'trigger_flow_node',
+    title: 'Trigger an inject node',
+    description: 'Fires an inject node of the running flows, as its button in the editor.',
+    inputSchema: {
+      type: 'object',
+      properties: { node: { type: 'string', description: 'Id of an inject node' } },
+      required: ['node']
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false }
+  },
+  {
+    name: 'get_flow_debug',
+    title: 'Read the flow debug log',
+    description:
+      'Messages of the debug nodes and node errors (newest last), and the status shown under each node. ' +
+      'Pass the returned lastId as "after" to get only newer messages.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        after: { type: 'number', description: 'Only messages with a greater id' },
+        limit: { type: 'number', description: 'Most recent messages returned (default 50, max 200)' }
+      }
+    },
+    annotations: { readOnlyHint: true }
+  }
+]
 
 /** Réglages par défaut d'un type de défaut (comme le simulateur). */
 function defaultParams(type, spec) {
@@ -39,6 +322,9 @@ export class McpControlServer {
   /** id -> { def: { id, module, type, params, points }, until, timer } */
   faults = new Map()
   nextFault = 1
+
+  /** Services de l'application (instances, configuration, modules, mises à jour), fournis après le chargement. */
+  services = null
 
   constructor({ peers, onStatus = () => {}, onLog = () => {}, onFaults = () => {} }) {
     this.peers = peers
@@ -337,7 +623,72 @@ export class McpControlServer {
         }
       )
     }
+    // Sans services (Sulfur en cours de démarrage), ces outils ne sont pas proposés.
+    if (this.config?.allowManage && this.services) tools.push(...MANAGE_TOOLS)
+    if (this.config?.allowAdmin && this.services) tools.push(...ADMIN_TOOLS)
+    if (this.config?.allowFlows && this.services?.flows) tools.push(...FLOW_TOOLS)
     return tools
+  }
+
+  /** Outils de gestion, d'administration et des flux (services de l'application). */
+  async callService(name, args) {
+    const { instances, config, modules, updates, flows } = this.services
+    switch (name) {
+      case 'list_instances': {
+        const list = await instances.list(args.module)
+        const ids = args.module ? [args.module] : [...new Set(list.map((i) => i.module))]
+        const roles = {}
+        for (const id of ids) roles[id] = await instances.roles(id)
+        return { instances: list, roles }
+      }
+      case 'create_instance':
+        return instances.create(args.module, args.role, args.name)
+      case 'rename_instance':
+        return instances.rename(args.module, args.instance, args.name)
+      case 'remove_instance':
+        return instances.remove(args.module, args.instance)
+      case 'get_instance_config':
+        return instances.getConfig(args.module, args.instance)
+      case 'set_instance_config':
+        return instances.setConfig(args.module, args.instance, args.section, args.config, args.merge !== false)
+      case 'start_instance':
+        return { status: await instances.start(args.module, args.instance) }
+      case 'stop_instance':
+        return { status: await instances.stop(args.module, args.instance) }
+      case 'export_config':
+        return config.export()
+      case 'import_config':
+        return config.import(args.bundle)
+      case 'list_all_modules':
+        return { modules: modules.list() }
+      case 'set_module_enabled':
+        return modules.setEnabled(args.module, args.enabled !== false)
+      case 'get_update_status':
+        return updates.state()
+      case 'check_update':
+        return updates.check()
+      case 'download_update':
+        return updates.download()
+      case 'install_update':
+        return updates.install()
+      case 'list_flow_nodes':
+        return { nodes: flows.nodeTypes() }
+      case 'get_flows':
+        return flows.get()
+      case 'set_flows':
+        return flows.set(args.flows, args.faults, { allowCode: !!this.config?.allowFlowCode })
+      case 'deploy_flows':
+        return flows.deploy()
+      case 'stop_flows':
+        return flows.stop()
+      case 'restart_flows':
+        return flows.restart()
+      case 'trigger_flow_node':
+        return flows.trigger(args.node)
+      case 'get_flow_debug':
+        return flows.debug(args.after, args.limit)
+    }
+    return null
   }
 
   handler() {
@@ -366,6 +717,13 @@ export class McpControlServer {
               return json(await this.injectFault(args))
             case 'clear_faults':
               return json({ cleared: await this.clearFaults(args.id) })
+            default: {
+              const result = await this.callService(name, args ?? {})
+              // Actions qui changent Sulfur : notées dans le journal du pilotage.
+              const tool = this.tools().find((item) => item.name === name)
+              if (!tool?.annotations?.readOnlyHint) this.endpoint.log('info', t('mcp.log.adminCall', { tool: name }))
+              return json(result ?? {})
+            }
           }
         } catch (err) {
           return failure(err.message)

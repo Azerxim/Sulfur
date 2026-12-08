@@ -263,26 +263,29 @@ export default function ClientPanel({ instance, status, localServers }) {
             <Field label={t('mcp.client.url')}>
               <div className="flex gap-2">
                 <Input
-                  className="font-mono"
+                  className="min-w-0 flex-1 font-mono"
                   value={config.url}
                   disabled={connected}
                   onChange={(e) => update({ url: e.target.value })}
                 />
+                {/* Largeur fixée par l'enveloppe : la liste a w-full (inputClass), qu'une classe w-* ne remplace pas
+                    à coup sûr, et prenait sinon presque toute la ligne. */}
                 {localServers.length > 0 && (
-                  <Select
-                    className="w-auto shrink-0"
-                    value=""
-                    disabled={connected}
-                    title={t('mcp.client.localHint')}
-                    onChange={(e) => e.target.value && update({ url: e.target.value })}
-                  >
-                    <option value="">{t('mcp.client.local')}</option>
-                    {localServers.map((s) => (
-                      <option key={s.instance} value={s.endpoint}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </Select>
+                  <div className="w-44 shrink-0">
+                    <Select
+                      value=""
+                      disabled={connected}
+                      title={t('mcp.client.localHint')}
+                      onChange={(e) => e.target.value && update({ url: e.target.value })}
+                    >
+                      <option value="">{t('mcp.client.local')}</option>
+                      {localServers.map((s) => (
+                        <option key={s.instance} value={s.endpoint}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
                 )}
               </div>
             </Field>

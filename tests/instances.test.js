@@ -120,6 +120,26 @@ describe('Instances : registre du process principal', () => {
     expect(() => call('instances:create', 'agent')).toThrow(t('errors.unknownRole', { role: 'agent' }))
   })
 
+  it('arrête toutes les instances en marche et les remplace par des objets neufs', async () => {
+    const { instances, call } = setup()
+    const a = call('instances:create', 'server')
+    const b = call('instances:create', 'server')
+    call('server:start', a.id)
+    const started = instances.get(a.id)
+    const idle = instances.get(b.id)
+    expect(await call('instances:stopAll')).toBe(1)
+    expect(started.disposed).toBe(true)
+    expect(idle.disposed).toBe(false)
+    expect(instances.get(a.id)).not.toBe(started)
+    expect(instances.get(b.id)).toBe(idle)
+    expect(call('server:status').map((s) => [s.instance, s.running])).toEqual([
+      [a.id, false],
+      [b.id, false]
+    ])
+    expect(instances.busy()).toBe(false)
+    expect(await call('instances:stopAll')).toBe(0)
+  })
+
   it('accepte un état émis pendant la création d’une instance', () => {
     const ctx = fakeContext()
     defineInstances(ctx, {

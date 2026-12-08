@@ -1,5 +1,6 @@
+import { withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances } from '@azerxim/sulfur-sdk/main'
-import { MCP_MODULE } from '../shared/constants'
+import { DEFAULT_CLIENT_CONFIG, DEFAULT_SERVER_CONFIG, MCP_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { McpSimServer } from './server'
 import { McpClient } from './client'
@@ -26,7 +27,9 @@ export const mcpMainModule = {
         create: (_instance, { emit }) =>
           new McpSimServer({ onStatus: (status) => emit('status', status), onLog: (entry) => emit('log', entry) }),
         busy: (server) => server.status().running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ui.client'),
@@ -36,7 +39,9 @@ export const mcpMainModule = {
             onExchange: (entry) => emit('exchange', entry)
           }),
         busy: (client) => client.connected,
-        dispose: (client) => client.disconnect()
+        dispose: (client) => client.disconnect(),
+        start: (client, saved) => client.connect(withDefaults(DEFAULT_CLIENT_CONFIG, saved())),
+        stop: (client) => client.disconnect()
       }
     })
 

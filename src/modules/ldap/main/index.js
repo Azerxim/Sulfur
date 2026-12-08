@@ -1,4 +1,4 @@
-import { instanceSection, migrateToInstances } from '@azerxim/sulfur-sdk'
+import { instanceSection, migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances, ensureCertificate } from '@azerxim/sulfur-sdk/main'
 import { join } from 'path'
 import { DEFAULT_SERVER_CONFIG, LDAP_MODULE } from '../shared/constants'
@@ -8,6 +8,7 @@ import { LdapServer, buildDirectory } from './server'
 import { LdapClient } from './client'
 import { RadiusServer } from './radius/server'
 import { RadiusClient } from './radius/client'
+import { DEFAULT_RADIUS_SERVER_CONFIG } from '../shared/radius'
 import { createPointsApi } from './points'
 
 const SERVER_COMMON_NAME = 'LDAP@Sulfur'
@@ -65,7 +66,9 @@ export const ldapMainModule = {
             onLog: (entry) => emit('log', entry)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, stored) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, stored())),
+        stop: (server) => server.stop()
       },
       client: { label: () => t('ldap.tabs.client'), create: () => new LdapClient() },
       radiusServer: {
@@ -76,7 +79,9 @@ export const ldapMainModule = {
             onLog: (entry) => emit('log', entry)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, stored) => server.start(withDefaults(DEFAULT_RADIUS_SERVER_CONFIG, stored())),
+        stop: (server) => server.stop()
       },
       radiusClient: { label: () => t('ldap.tabs.radiusClient'), create: () => new RadiusClient() }
     })

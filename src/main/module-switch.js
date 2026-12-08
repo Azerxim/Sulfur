@@ -19,17 +19,21 @@ import { loadPreferences, savePreferences } from './preferences'
  * (paquets présents, chargés ou non), `modules:choosePackage` (choix et vérification d'une archive
  * `.sulfur-module`, null si l'utilisateur annule), `modules:installPackage` (installation confirmée)
  * et `modules:removePackage`.
+ *
+ * Retourne `{ setDisabled(ids) }` (pilotage IA) : la nouvelle liste est diffusée à l'interface par
+ * l'événement `modules:disabled`.
  */
 export function registerModuleSwitch(host, moduleIds, external) {
   const ctx = host.createContext('modules')
   ctx.handle('disabled', () => [...host.disabled])
   ctx.handle('rejected', () => host.rejected)
   ctx.handle('statusChannels', () => host.statusChannels())
-  ctx.handle('setDisabled', async (ids) => {
+  const setDisabled = async (ids) => {
     const disabled = await host.setDisabled(ids, moduleIds())
     savePreferences({ disabledModules: disabled })
     return disabled
-  })
+  }
+  ctx.handle('setDisabled', setDisabled)
 
   ctx.handle('packages', () => ({
     enabled: external.enabled,
@@ -69,4 +73,12 @@ export function registerModuleSwitch(host, moduleIds, external) {
     const error = await shell.openPath(external.dir)
     if (error) throw new Error(error)
   })
+
+  return {
+    async setDisabled(ids) {
+      const disabled = await setDisabled(ids)
+      ctx.emit('disabled', disabled)
+      return disabled
+    }
+  }
 }

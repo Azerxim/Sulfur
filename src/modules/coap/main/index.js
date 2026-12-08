@@ -1,6 +1,11 @@
-import { migrateToInstances } from '@azerxim/sulfur-sdk'
+import { migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances } from '@azerxim/sulfur-sdk/main'
-import { COAP_MODULE } from '../shared/constants'
+import {
+  COAP_MODULE,
+  DEFAULT_DEVICE_CONFIG,
+  DEFAULT_LWM2M_SERVER_CONFIG,
+  DEFAULT_SERVER_CONFIG
+} from '../shared/constants'
 import '../shared/locales'
 import { t } from '../shared/i18n'
 import { CoapServer } from './server'
@@ -42,7 +47,9 @@ export const coapMainModule = {
             onValues: (values) => emit('values', values)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('coap.tabs.client'),
@@ -62,7 +69,9 @@ export const coapMainModule = {
             onLog: (batch) => emit('log', batch)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        start: (server, saved) => server.start(withDefaults(DEFAULT_LWM2M_SERVER_CONFIG, saved())),
+        stop: (server) => server.stop()
       },
       device: {
         label: () => t('coap.tabs.device'),
@@ -72,7 +81,9 @@ export const coapMainModule = {
             onLog: (batch) => emit('log', batch)
           }),
         busy: (device) => device.running,
-        dispose: (device) => device.stop()
+        dispose: (device) => device.stop(),
+        start: (device, saved) => device.start(withDefaults(DEFAULT_DEVICE_CONFIG, saved())),
+        stop: (device) => device.stop()
       }
     })
 

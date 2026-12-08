@@ -53,18 +53,30 @@ export function createAiControl(ctx) {
     const next = { ...previous, ...patch }
     ctx.setConfig('settings', next)
     lastError = null
-    if (!next.enabled) {
-      if (running()) await control.stop()
-    } else if (!running()) {
-      await start()
-    } else if (LISTEN_KEYS.some((key) => String(next[key]) !== String(previous[key]))) {
-      await control.stop()
-      await start()
-    } else {
-      const { token, allowWrite, allowFaults } = next
-      await control.setSettings({ token, allowWrite, allowFaults })
+    try {
+      if (!next.enabled) {
+        if (running()) await control.stop()
+      } else if (!running()) {
+        await start()
+      } else if (LISTEN_KEYS.some((key) => String(next[key]) !== String(previous[key]))) {
+        await control.stop()
+        await start()
+      } else {
+        const { token, allowWrite, allowFaults, allowManage, allowAdmin, allowFlows, allowFlowCode } = next
+        await control.setSettings({
+          token,
+          allowWrite,
+          allowFaults,
+          allowManage,
+          allowAdmin,
+          allowFlows,
+          allowFlowCode
+        })
+      }
+    } finally {
+      // Aussi en cas d'échec (port occupé…) : réglages enregistrés, pilotage désactivé et erreur à afficher.
+      ctx.emit('status', state())
     }
-    ctx.emit('status', state())
     return state()
   }
 
@@ -80,6 +92,17 @@ export function createAiControl(ctx) {
 }
 
 let service = null
+/** Services de l'application (createControlServices), fournis une fois tous les modules chargés. */
+let appServices = null
+
+/**
+ * Donne au pilotage les services de l'application : instances, configuration, modules, mises à jour et
+ * flux du simulateur (outils proposés selon les réglages allowManage, allowAdmin et allowFlows).
+ */
+export function connectAiControl(services) {
+  appServices = services
+  if (service) service.control.services = services
+}
 
 /** Service "cœur" du pilotage MCP, chargé après les modules dont il utilise les points. */
 export const aiControlMainModule = {
@@ -92,6 +115,7 @@ export const aiControlMainModule = {
   async activate(ctx) {
     service = createAiControl(ctx)
     const { control } = service
+    control.services = appServices
     ctx.handle('state', () => service.state())
     ctx.handle('setSettings', (patch) => service.setSettings(patch))
     ctx.handle('logs', () => control.logs())

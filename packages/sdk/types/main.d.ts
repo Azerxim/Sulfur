@@ -50,6 +50,13 @@ export interface InstanceRole<T> {
   busy?(object: T): boolean
   /** Arrêt de l'instance (suppression, arrêt du module). */
   dispose?(object: T): unknown
+  /**
+   * Démarre l'instance avec ses réglages enregistrés (pilotage par une IA) : `saved(section = role)`
+   * donne la section `<section>:<id>` de la configuration du module.
+   */
+  start?(object: T, saved: (section?: string) => any): unknown
+  /** Arrêt de l'instance, l'objet restant utilisable. */
+  stop?(object: T): unknown
 }
 
 export interface Instances<T = any> {
@@ -63,6 +70,7 @@ export interface Instances<T = any> {
 
 /**
  * Instances d'un module, listées dans la section `instances` de sa configuration (aucune par
- * défaut). Canaux : `instances:list|create|rename|remove`, `<role>:status` ; événement `instances`.
+ * défaut). Canaux : `instances:list|create|rename|remove|stopAll|roles|start|stop`, `<role>:status` ;
+ * événement `instances`.
  */
 export function defineInstances<T = any>(ctx: ModuleContext, roles: Record<string, InstanceRole<T>>): Instances<T>

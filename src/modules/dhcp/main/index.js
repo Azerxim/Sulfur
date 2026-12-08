@@ -1,9 +1,9 @@
-import { migrateToInstances, PRIVATE_NETWORKS } from '@azerxim/sulfur-sdk'
+import { migrateToInstances, PRIVATE_NETWORKS, withDefaults } from '@azerxim/sulfur-sdk'
 import { defineInstances } from '@azerxim/sulfur-sdk/main'
 import { shell } from 'electron'
 import fs from 'fs/promises'
 import { join } from 'path'
-import { DHCP_MODULE } from '../shared/constants'
+import { DEFAULT_SERVER_CONFIG, DHCP_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { t } from '../shared/i18n'
 import { listInterfaces } from './config'
@@ -42,7 +42,10 @@ export const dhcpMainModule = {
             onLog: (entry) => emit('log', entry)
           }),
         busy: (server) => server.running,
-        dispose: (server) => server.stop()
+        dispose: (server) => server.stop(),
+        // Démarrage demandé explicitement : avertissement de l'interface tenu pour accepté.
+        start: (server, saved) => server.start(withDefaults(DEFAULT_SERVER_CONFIG, saved()), true),
+        stop: (server) => server.stop()
       },
       client: {
         label: () => t('ui.client'),

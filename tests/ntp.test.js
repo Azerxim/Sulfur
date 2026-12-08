@@ -4,6 +4,7 @@ import { NtpClient } from '@modules/ntp/main/client'
 import { SimClock } from '@modules/ntp/main/clock'
 import { createPointsApi } from '@modules/ntp/main/points'
 import { decodePacket, encodePacket, offsetAndDelay, readTimestamp, writeTimestamp } from '@modules/ntp/main/packet'
+import { t } from '@modules/ntp/shared/i18n'
 import { errorOf, fakeInstances, freePort, sleep } from './helpers'
 
 let server, client, port
@@ -123,6 +124,12 @@ describe('Serveur et client NTP', () => {
     await sleep(1300)
     expect(client.history.filter((r) => !r.error).length).toBeGreaterThanOrEqual(2)
     expect(await errorOf(() => client.startPolling({ pollInterval: 0 }))).not.toBe('OK')
+    // Serveur à interroger absent ou invalide : refusé d'emblée, sans interrogation périodique.
+    const idle = new NtpClient()
+    expect(await errorOf(() => idle.startPolling({ host: '  ' }))).toBe(t('ntp.errors.missingHost'))
+    expect(await errorOf(() => idle.startPolling({ host: '127.0.0.1', port: 0 }))).toBe(t('ntp.errors.invalidPort'))
+    // Réglages refusés : la configuration du client reste celle d'avant.
+    expect(idle.status()).toMatchObject({ polling: false, config: { host: '127.0.0.1' } })
     await server.stop()
     expect(await errorOf(start({ stratum: 20 }))).not.toBe('OK')
     expect(await errorOf(start({ clock: { mode: 'fixed', fixedTime: '' } }))).not.toBe('OK')

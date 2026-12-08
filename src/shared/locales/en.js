@@ -35,6 +35,7 @@ export default {
     }
   },
   errors: {
+    unknownChannel: 'Function unavailable: {channel} (module disabled?)',
     externalBusy: 'Stop the servers and clients of these modules before refreshing the external modules: {modules}',
     modulesBusy: 'Stop the servers and clients of these modules before disabling them: {modules}',
     modulePackage: 'Module package refused: {problem}',
@@ -46,7 +47,28 @@ export default {
       unsupportedVersion: 'Configuration format version {version} is not supported by this version of Sulfur',
       noModule: 'The file contains no configuration for the modules of this version of Sulfur',
       busy: 'Stop the servers and disconnect the clients before importing a configuration',
-      clearBusy: 'Stop the servers and disconnect the clients before deleting the configuration'
+      clearBusy: 'Stop the servers and disconnect the clients before deleting the configuration',
+      unknownModule: 'Unknown or non-configurable module: {id}'
+    }
+  },
+  aiControl: {
+    errors: {
+      noInstances: 'Module without instances, unknown or disabled: {module}',
+      cannotStart: 'Module {module} does not allow starting or stopping its instances from AI control',
+      invalidSection: 'Invalid section name: {section}',
+      notSwitchable: 'This module cannot be enabled or disabled: {module}',
+      noUpdater: 'Update service unavailable',
+      cannotInstall: 'Automatic installation is not possible here (app not installed, macOS or unsupported package)',
+      notDownloaded: 'No update downloaded: check for it and download it first',
+      noSimulator: 'The simulator is disabled: enable the simulator module',
+      flowFormat: 'Invalid flow #{index}: object { id, name, nodes, wires } expected',
+      tooManyFlows: 'At most {flows} flows and {nodes} nodes per flow',
+      duplicateId: 'Duplicate id: {id}',
+      unknownNodeType: 'Unknown node type: {type} (see list_flow_nodes)',
+      unknownFlowFault: 'Node {node} refers to a fault missing from the fault table: {fault}',
+      flowCode: 'Function node {node}: the AI is not allowed to write code ("Function nodes" AI control setting)',
+      badWire: 'Invalid wire in flow {flow}: {source} → {target} (output {port})',
+      invalidFault: 'Invalid fault #{index}: module and type expected, points of that module'
     }
   },
   modules: {
@@ -124,6 +146,9 @@ export default {
     target: 'Client target',
     running: '{count} running',
     instances: '{count} instance(s)',
+    stopAll: 'Stop all',
+    stopAllHint: 'Stop the {count} running instance(s) of every module',
+    stopModule: 'Stop the instances of {name}',
     extends: 'Extends {names}',
     statusTitle: 'Module status',
     version: 'Sulfur {version} · module SDK {sdk}',
@@ -375,6 +400,18 @@ export default {
       allowFaults: 'Fault injection',
       allowFaultsHint:
         'inject_fault, list_faults and clear_faults tools: the AI can cause delays, cuts and errors in modules. They add to the simulator’s faults and are cleared when the server stops.',
+      allowManage: 'Instance and configuration management',
+      allowManageHint:
+        'list_instances, create_instance, set_instance_config, start_instance, stop_instance, remove_instance, export_config and import_config tools: the AI can create, configure, start and stop the servers and clients of the modules, and replace the whole configuration.',
+      allowAdmin: 'Modules and updates',
+      allowAdminHint:
+        'list_all_modules, set_module_enabled and check_update, download_update, install_update tools: the AI can enable or disable modules and install an update (Sulfur restarts).',
+      allowFlows: 'Simulator flows',
+      allowFlowsHint:
+        'list_flow_nodes, get_flows, set_flows, deploy_flows, stop_flows, restart_flows, trigger_flow_node and get_flow_debug tools: the AI can edit, deploy and run the simulator flows, and its fault table.',
+      allowFlowCode: 'Function nodes',
+      allowFlowCodeHint:
+        'The AI can add or change function nodes. Their JavaScript code runs inside Sulfur without real isolation: only enable this for a trusted AI.',
       securityHint:
         'Requests from a web page whose origin is not local are rejected. The token is not part of the configuration export.',
       connectTitle: 'Connect an AI client',
