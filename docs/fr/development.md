@@ -19,6 +19,7 @@ Prérequis : **Node.js 24** et npm.
 | `npm run format:check` | Vérifier la mise en forme sans rien modifier (CI) |
 | `npm run example:build` | Construire l'exemple de module externe dans `examples/test-signal/dist/` |
 | `npm run dist:win` / `dist:linux` / `dist:mac` | Construire les installeurs dans `dist/` |
+| `npm run dist:dev` / `dist:dev:win` / `dist:dev:linux` / `dist:dev:mac` | Construire des installeurs de développement (version `<version>-dev.<date>.g<commit>`) dans `dist/` |
 
 Avant de pousser, lancer les mêmes vérifications que la CI :
 
@@ -76,6 +77,7 @@ SULFUR_PLCSIM_LIVE=1 npm test
 npm run dist:win     # installeur NSIS → dist/Sulfur-Setup-<version>.exe (sous Windows)
 npm run dist:linux   # AppImage et .deb → dist/Sulfur-<version>-x86_64.AppImage, dist/Sulfur_<version>_amd64.deb
 npm run dist:mac     # DMG → dist/Sulfur-<version>-x64.dmg et dist/Sulfur-<version>-arm64.dmg (sous macOS)
+npm run dist:dev:linux   # idem, en version de développement (dist:dev:win, dist:dev:mac, dist:dev pour la plateforme courante)
 ```
 
 - La configuration est dans `electron-builder.yml`.

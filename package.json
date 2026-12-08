@@ -1,6 +1,6 @@
 {
   "name": "sulfur",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Sulfur - application de simulation modulaire (Electron + React + TailwindCSS)",
   "main": "./out/main/index.js",
   "desktopName": "sulfur.desktop",
@@ -8,6 +8,7 @@
   "license": "Apache-2.0",
   "private": true,
   "scripts": {
+    "postinstall": "install-electron",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
@@ -20,12 +21,16 @@
     "dist": "npm run build && electron-builder --publish never",
     "dist:linux": "npm run build && electron-builder --linux --publish never",
     "dist:win": "npm run build && electron-builder --win --publish never",
-    "dist:mac": "npm run build && electron-builder --mac --publish never"
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "dist:dev": "node scripts/dist-dev.mjs",
+    "dist:dev:linux": "node scripts/dist-dev.mjs --linux",
+    "dist:dev:win": "node scripts/dist-dev.mjs --win",
+    "dist:dev:mac": "node scripts/dist-dev.mjs --mac"
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
     "@peculiar/x509": "^2.1.0",
-    "basic-ftp": "6.2.1",
+    "basic-ftp": "^6.2.6",
     "dns-packet": "^5.6.1",
     "electron-updater": "^6.8.9",
     "ldapts": "^9.2.0",
@@ -46,8 +51,8 @@
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^5.2.0",
     "@xyflow/react": "^12.12.0",
-    "electron": "^44.5.1",
-    "electron-builder": "^26.15.3",
+    "electron": "^44.12.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
     "eslint": "^10.12.0",
     "eslint-config-prettier": "^10.1.8",
@@ -63,12 +68,10 @@
   },
   "homepage": "https://github.com/Azerxim/Sulfur",
   "allowScripts": {
-    "electron@44.5.1": true,
-    "esbuild@0.25.12": true,
-    "esbuild@0.28.2": true,
-    "electron-winstaller@5.4.0": true,
-    "@serialport/bindings-cpp@13.0.0": true,
-    "ssh2@1.17.0": false,
-    "cpu-features@0.0.10": false
+    "esbuild": true,
+    "electron-winstaller": true,
+    "@serialport/bindings-cpp": true,
+    "ssh2": false,
+    "cpu-features": false
   }
 }

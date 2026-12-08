@@ -28,6 +28,7 @@ export default [
       'packages/sdk/src/build/**',
       'examples/*/src/main/**',
       'examples/*/*.mjs',
+      'scripts/**',
       'tests/**',
       '*.{js,mjs}'
     ],

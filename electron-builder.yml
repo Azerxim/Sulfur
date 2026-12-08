@@ -11,6 +11,7 @@ files:
   - '!tests/*'
   - '!packages/*'
   - '!examples/*'
+  - '!scripts/*'
   - '!docs/*'
   - '!aliases.mjs'
   - '!node_modules/cpu-features/build/**'
