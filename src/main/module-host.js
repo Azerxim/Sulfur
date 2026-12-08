@@ -1,8 +1,9 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
-import { checkManifest, moduleT, t } from '@azerxim/sulfur-sdk'
+import { checkManifest, instancesOf, moduleT, t } from '@azerxim/sulfur-sdk'
 import { APP_VERSION } from '@shared/app'
 import { ConfigStore } from './config-store'
+import { ModuleLogs, describe } from './module-logs'
 
 /** Canal IPC dont le résultat est enveloppé ({ ok, data } ou { ok: false, error }). Remplace un canal existant. */
 function handleChannel(channel, fn) {
@@ -15,6 +16,9 @@ function handleChannel(channel, fn) {
     }
   })
 }
+
+/** Actions de simple lecture, appelées sans cesse par l'interface : absentes du journal de débogage. */
+const QUIET_ACTIONS = /(^|:)(status|list|roles|values|history|log|logs|config:load)$/
 
 /** Nom traduit d'un module (messages d'erreur). */
 const moduleName = (mod) => moduleT(mod.manifest.id)(`${mod.manifest.id}.name`, null, mod.manifest.name)
@@ -31,7 +35,13 @@ const moduleName = (mod) => moduleT(mod.manifest.id)(`${mod.manifest.id}.name`, 
  *    (contrat décrit dans `points.js` du SDK)
  *  - ctx.peers() : points publiés par les autres modules actifs, [{ id, api }] ; `api.setFaults`
  *    n'y remplace que les défauts injectés par l'appelant (voir peerApi)
- *  - ctx.log(...args)
+ *  - ctx.log(...args) : message écrit dans la console et, au niveau Infos, dans le journal du module
+ *  - ctx.logger.{error, warn, info, debug}(message, source?) : entrée du journal du module (voir
+ *    module-logs.js), écrite selon le niveau réglé pour le module ; `ctx.logger.level()` donne ce
+ *    niveau ('off', 'info', 'debug')
+ *
+ * Journal des modules : les événements `log` des modules (et de leurs instances) y sont écrits, ainsi
+ * que, en débogage, chaque action appelée et chaque événement diffusé (voir ModuleLogs).
  *
  * Chaque module dispose aussi d'une configuration enregistrée (`<dataDir>/config.json`), lue et écrite
  * par l'interface via les canaux `<moduleId>:config:load`, `<moduleId>:config:save` et
@@ -69,6 +79,26 @@ export class ModuleHost {
   faultSources = new Map()
   /** Fonctions des canaux enregistrés par ctx.handle, par canal : appelables depuis le process principal (call). */
   handlers = new Map()
+  /** Journaux des modules (fichiers), créé au premier usage (voir moduleLogs). */
+  logs = null
+
+  /** Journaux des modules : `<userData>/logs/<moduleId>.log`. */
+  moduleLogs() {
+    this.logs ??= new ModuleLogs(join(app.getPath('userData'), 'logs'))
+    return this.logs
+  }
+
+  /**
+   * Source d'une entrée du journal d'après le nom de l'événement : nom de l'instance pour
+   * `<role>:<instance>:<événement>` (identifiant si elle n'est plus listée), vide sinon.
+   */
+  logSource(id, event) {
+    const parts = event.split(':')
+    if (parts.length < 3) return ''
+    const instance = parts[parts.length - 2]
+    const listed = instancesOf(this.configs.get(id)?.get() ?? {}).find((i) => i.id === instance)
+    return listed?.name ?? instance
+  }
 
   /**
    * Vue des points de `target` donnée au module `caller` : `setFaults` n'y remplace que les défauts
@@ -154,6 +184,7 @@ export class ModuleHost {
     }
     this.active.add(id)
     console.log(`[sulfur] module "${id}" chargé`)
+    this.moduleLogs().write(id, 'info', '', t('logs.activated', { version: mod.manifest.version ?? '?' }))
   }
 
   /** Arrêt d'un module : serveurs et clients arrêtés, canaux et points retirés. */
@@ -163,7 +194,9 @@ export class ModuleHost {
       await mod.deactivate?.()
     } catch (err) {
       console.error(`[sulfur] erreur à l'arrêt du module "${id}"`, err)
+      this.moduleLogs().write(id, 'error', '', describe(err))
     }
+    this.moduleLogs().write(id, 'info', '', t('logs.deactivated'))
     this.release(id)
     this.active.delete(id)
   }
@@ -293,16 +326,57 @@ export class ModuleHost {
       },
       handle(action, fn) {
         const channel = `${id}:${action}`
-        handleChannel(channel, fn)
+        const logged = host.loggedHandler(id, action, fn)
+        handleChannel(channel, logged)
         channels.add(channel)
-        host.handlers.set(channel, fn)
+        host.handlers.set(channel, logged)
       },
       emit(event, payload) {
         host.broadcast(`${id}:${event}`, payload)
+        const logs = host.moduleLogs()
+        if (logs.enabled(id)) logs.event(id, event, payload, (name) => host.logSource(id, name))
       },
       log(...args) {
         console.log(`[${id}]`, ...args)
+        host.moduleLogs().write(id, 'info', '', args.map(describe).join(' '))
+      },
+      logger: Object.fromEntries([
+        ...['error', 'warn', 'info', 'debug'].map((level) => [
+          level,
+          (message, source = '') => host.moduleLogs().write(id, level, source, describe(message))
+        ]),
+        ['level', () => host.moduleLogs().level(id)]
+      ])
+    }
+  }
+
+  /**
+   * Action d'un module journalisée : en débogage, chaque appel, ses arguments et son résultat (sauf
+   * les lectures répétées : états, listes) ; dès le niveau Infos, les actions refusées (erreur).
+   */
+  loggedHandler(id, action, fn) {
+    const quiet = QUIET_ACTIONS.test(action)
+    return async (...args) => {
+      const logs = this.moduleLogs()
+      if (!quiet && logs.debugging(id)) {
+        logs.write(id, 'debug', this.instanceArg(id, action, args[0]), `${action} ${describe(args)}`)
+      }
+      try {
+        const result = await fn(...args)
+        if (!quiet && logs.debugging(id)) {
+          logs.write(id, 'debug', this.instanceArg(id, action, args[0]), `${action} → ${describe(result)}`)
+        }
+        return result
+      } catch (err) {
+        logs.write(id, 'warn', this.instanceArg(id, action, args[0]), `${action} : ${describe(err)}`)
+        throw err
       }
     }
+  }
+
+  /** Nom de l'instance visée par une action `<role>:<action>` (premier argument), vide sinon. */
+  instanceArg(id, action, first) {
+    if (typeof first !== 'string' || !action.includes(':')) return ''
+    return instancesOf(this.configs.get(id)?.get() ?? {}).find((i) => i.id === first)?.name ?? ''
   }
 }

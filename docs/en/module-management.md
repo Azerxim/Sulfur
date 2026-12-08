@@ -30,6 +30,23 @@ re-enabled module is loaded immediately. The list is kept in `<userData>/prefere
 Some modules are **disabled by default** (MCP servers): they are disabled the first time Sulfur meets
 them, then stay as the user sets them (`defaultDisabledApplied`).
 
+## Module logs
+
+Each module has its own log, set in *Settings → Modules → Enabled modules* (list on the right of each
+module):
+
+- **Off** (default): nothing is recorded;
+- **Info**: the module activity, as shown by its on-screen logs (connections, requests, errors,
+  `ctx.log` messages), its start and stop, and refused actions with their error;
+- **Debug**: in addition, every action called by the interface or by AI control, with its arguments and result,
+  and every event emitted (except states and values, which are too frequent).
+
+The log is written to `<userData>/logs/<id>.log`, one tab-separated line per entry
+(`date  LEVEL  instance  message`). Passwords, keys and tokens are masked (`***`). A file over 5 MB is
+archived as `<id>.1.log` (two archives kept). Each module's buttons open or clear its log; the logs
+folder opens from the bottom of the list. Levels are kept in `<userData>/preferences.json`
+(`moduleLogs`) and apply from startup, including to a disabled module once it is enabled again.
+
 ## Refused modules
 
 Before loading a module, the main process checks its [manifest](architecture.md#manifest). A module is

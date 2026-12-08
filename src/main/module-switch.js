@@ -2,6 +2,7 @@ import { BrowserWindow, dialog, shell } from 'electron'
 import fs from 'fs/promises'
 import { t } from '@azerxim/sulfur-sdk'
 import { MODULE_ARCHIVE_EXTENSION } from '@azerxim/sulfur-sdk/archive'
+import { LOG_LEVELS } from './module-logs'
 import { packageUrl } from './module-packages'
 import { loadPreferences, savePreferences } from './preferences'
 
@@ -20,6 +21,10 @@ import { loadPreferences, savePreferences } from './preferences'
  * `.sulfur-module`, null si l'utilisateur annule), `modules:installPackage` (installation confirmée)
  * et `modules:removePackage`.
  *
+ * Journal des modules (voir ModuleLogs) : `modules:logs` (dossier et niveau de chaque module),
+ * `modules:setLogLevel` (id, 'off' | 'info' | 'debug' ; enregistré dans les préférences),
+ * `modules:openLog` (id), `modules:clearLog` (id) et `modules:openLogsDir`.
+ *
  * Retourne `{ setDisabled(ids) }` (pilotage IA) : la nouvelle liste est diffusée à l'interface par
  * l'événement `modules:disabled`.
  */
@@ -34,6 +39,37 @@ export function registerModuleSwitch(host, moduleIds, external) {
     return disabled
   }
   ctx.handle('setDisabled', setDisabled)
+
+  const logs = host.moduleLogs()
+  const knownModule = (id) => {
+    if (!host.configs.has(id)) throw new Error(t('errors.unknownModule', { id: String(id) }))
+    return id
+  }
+  const openPath = async (target) => {
+    const error = await shell.openPath(target)
+    if (error) throw new Error(error)
+  }
+  ctx.handle('logs', () => ({ dir: logs.dir, levels: logs.toJSON() }))
+  ctx.handle('setLogLevel', (id, level) => {
+    knownModule(id)
+    if (!LOG_LEVELS.includes(level)) throw new Error(t('errors.invalidLogLevel', { level: String(level) }))
+    logs.setLevel(id, level)
+    logs.write(id, 'info', '', t('logs.started', { level }))
+    savePreferences({ moduleLogs: logs.toJSON() })
+    return logs.toJSON()
+  })
+  ctx.handle('openLog', async (id) => {
+    knownModule(id)
+    await fs.mkdir(logs.dir, { recursive: true })
+    await logs.flush()
+    await fs.appendFile(logs.file(id), '')
+    await openPath(logs.file(id))
+  })
+  ctx.handle('clearLog', (id) => logs.clear(knownModule(id)))
+  ctx.handle('openLogsDir', async () => {
+    await fs.mkdir(logs.dir, { recursive: true })
+    await openPath(logs.dir)
+  })
 
   ctx.handle('packages', () => ({
     enabled: external.enabled,

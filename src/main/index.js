@@ -75,6 +75,8 @@ app.whenReady().then(async () => {
   // désactivés par défaut le sont à leur première apparition.
   const disabled = applyDefaultDisabled(mainModules)
   const builtinIds = mainModules.map((mod) => mod.manifest.id)
+  // Journal de chaque module (Paramètres → Modules), réglé avant l'activation des modules.
+  host.moduleLogs().setLevels(prefs.moduleLogs)
   // Pilotage IA après les modules intégrés : il utilise leurs points et s'arrête avant eux.
   await host.load([systemMainModule, updaterMainModule, ...mainModules, aiControlMainModule], {
     disabled: disabled.filter((id) => builtinIds.includes(id))
@@ -105,6 +107,7 @@ app.on('before-quit', async (event) => {
   event.preventDefault()
   quitting = true
   await host.dispose()
+  await host.moduleLogs().flush()
   await flushPreferences()
   app.quit()
 })

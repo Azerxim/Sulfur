@@ -24,6 +24,7 @@ vi.mock('electron', () => ({
 const { ModuleHost } = await import('../src/main/module-host')
 const { ExternalModules } = await import('../src/main/external-modules')
 const { applyDefaultDisabled, loadPreferences, savePreferences } = await import('../src/main/preferences')
+const { ModuleLogs, entryMessage, redact, KEEP } = await import('../src/main/module-logs')
 
 const invoke = (channel, ...args) => electron.handlers.get(channel)(null, ...args)
 
@@ -443,5 +444,96 @@ describe('Modules externes', () => {
     expect(await external.remove('ext')).toEqual({ id: 'ext', reload: true })
     expect(await external.installed()).toEqual([])
     await expect(external.remove('ext')).rejects.toThrow('No package installed for the module “ext”')
+  })
+})
+
+describe('Journal des modules', () => {
+  const read = async (id) => {
+    await host.moduleLogs().flush()
+    const text = await fs.readFile(host.moduleLogs().file(id), 'utf8').catch(() => '')
+    return text
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => line.split('\t').slice(1))
+  }
+
+  beforeEach(() => host.moduleLogs().clear('a'))
+
+  it('n’écrit rien tant que le journal d’un module est désactivé', async () => {
+    a.ctx.log('bonjour')
+    a.ctx.emit('server:s1:log', { level: 'error', message: 'panne' })
+    expect(await read('a')).toEqual([])
+  })
+
+  it('écrit le journal des instances et les actions refusées au niveau Infos', async () => {
+    host.moduleLogs().setLevel('a', 'info')
+    a.ctx.setConfig('instances', [{ id: 'server-1', role: 'server', name: 'Serveur 1' }])
+    a.ctx.log('prêt', { port: 502 })
+    a.ctx.emit('server:server-1:log', [
+      { id: 'x', time: 't', level: 'warn', message: 'refusé', remote: '10.0.0.1' },
+      { level: 'debug', message: 'détail' }
+    ])
+    a.ctx.emit('server:server-1:status', { running: true })
+    a.ctx.handle('server:fail', () => {
+      throw new Error('port occupé')
+    })
+    expect(await invoke('a:server:fail', 'server-1')).toEqual({ ok: false, error: 'port occupé' })
+    a.ctx.logger.error('grave', 'Client 2')
+    expect(await read('a')).toEqual([
+      ['INFO', '-', 'prêt {"port":502}'],
+      ['WARN', 'Serveur 1', 'refusé {"remote":"10.0.0.1"}'],
+      ['WARN', 'Serveur 1', 'server:fail : port occupé'],
+      ['ERROR', 'Client 2', 'grave']
+    ])
+  })
+
+  it('ajoute en débogage les actions appelées et les événements, secrets masqués', async () => {
+    host.moduleLogs().setLevel('a', 'debug')
+    expect(a.ctx.logger.level()).toBe('debug')
+    a.ctx.handle('client:connect', () => 'ok')
+    await invoke('a:client:connect', 'c1', { url: 'opc.tcp://x', password: 'secret' })
+    await invoke('a:ping')
+    a.ctx.emit('client:c1:event', { message: 'alarme' })
+    a.ctx.emit('client:c1:values', { v: 1 })
+    a.ctx.emit('client:c1:log', { level: 'debug', message: 'trame' })
+    expect(await read('a')).toEqual([
+      ['DEBUG', '-', 'client:connect ["c1",{"url":"opc.tcp://x","password":"***"}]'],
+      ['DEBUG', '-', 'client:connect → ok'],
+      ['DEBUG', '-', 'ping []'],
+      ['DEBUG', '-', 'ping → a:1'],
+      ['DEBUG', 'c1', 'event alarme'],
+      ['DEBUG', 'c1', 'trame']
+    ])
+  })
+
+  it('archive un fichier trop gros et efface les journaux d’un module', async () => {
+    const dir = path.join(tmp.dir, 'rotation')
+    const logs = new ModuleLogs(dir, { m: 'info' })
+    logs.sizes.set('m', 0)
+    await fs.mkdir(dir, { recursive: true })
+    for (let i = 0; i < KEEP + 2; i++) {
+      logs.write('m', 'info', '', `ligne ${i}`)
+      await logs.flush()
+      logs.sizes.set('m', Number.MAX_SAFE_INTEGER / 2) // la prochaine écriture déclenche l'archivage
+    }
+    const files = (await fs.readdir(dir)).sort()
+    expect(files).toEqual(['m.1.log', 'm.2.log', 'm.log'])
+    expect(await fs.readFile(path.join(dir, 'm.log'), 'utf8')).toContain(`ligne ${KEEP + 1}`)
+    await logs.clear('m')
+    expect(await fs.readdir(dir)).toEqual([])
+  })
+
+  it('met en forme les entrées et masque les secrets', () => {
+    expect(entryMessage({ id: '1', time: 't', level: 'info', message: 'ok', ip: null, mac: 'aa' })).toBe(
+      'ok {"mac":"aa"}'
+    )
+    expect(entryMessage({ dir: 'rx', bytes: 3 })).toBe('{"dir":"rx","bytes":3}')
+    expect(
+      redact({ user: { name: 'bob', passwordHash: 'h', token: '' }, apiKey: 'k', data: Buffer.from('abc') })
+    ).toEqual({
+      user: { name: 'bob', passwordHash: '***', token: '' },
+      apiKey: '***',
+      data: '<3 octets>'
+    })
   })
 })

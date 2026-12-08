@@ -123,8 +123,14 @@ The `ctx` context:
 | `ctx.expose(api)`           | publishes the data points of the module (see below)                                      |
 | `ctx.peers()`               | points published by the other active modules                                             |
 | `ctx.dataDir`               | data folder of the module (`<user data>/modules/<id>`)                                   |
-| `ctx.log(...)`              | main process log (visible when Sulfur is started from a terminal)                        |
+| `ctx.log(...)`              | main process console and, at the Info level, the module log (see below)                  |
+| `ctx.logger.info(msg, src)` | module log entry (`error`, `warn`, `info`, `debug`); `ctx.logger.level()`                |
 
+- **Log**: the log level of each module is set in Settings → Modules
+  ([module management](module-management.md#module-logs)). `log` events (or
+  `<role>:<instance>:log`) emitted by the module are written to it with no extra work: one
+  `{ level, message, … }` entry or an array of entries; fields other than `id`, `time` and `level` are
+  appended to the message. In Debug, Sulfur also records every action called and every event emitted.
 - **Errors**: throw an `Error` with a translated message (`t('my-module.errors.…')`); the interface
   receives it as is.
 - **`busy()`**: returns `true` while a server is running or a client is connected. Sulfur then
@@ -251,7 +257,9 @@ new version is loaded without restarting Sulfur. The packages folder is
 
 - a refused module is listed in Settings → Modules with the reason (invalid manifest, incompatible
   API, identifier already used, missing file…);
-- start Sulfur from a terminal to see `ctx.log` and the errors of the main process;
+- set the module log to Debug (Settings → Modules) to follow its actions and events in
+  `<userData>/logs/<id>.log`, or start Sulfur from a terminal to see `ctx.log` and the errors of the
+  main process;
 - an interface that fails to load is also listed in Settings → Modules; to debug it, run Sulfur from
   its sources (`npm run dev`) and open the developer tools with F12.
 

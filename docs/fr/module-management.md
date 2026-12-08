@@ -30,6 +30,25 @@ d'abord. Un module réactivé est chargé immédiatement. La liste est conservé
 Certains modules sont **désactivés par défaut** (Serveurs MCP) : ils le sont la première fois que
 Sulfur les rencontre, puis restent tels que l'utilisateur les règle (`defaultDisabledApplied`).
 
+## Journal des modules
+
+Chaque module a son journal, réglé dans *Paramètres → Modules → Modules activés* (liste à droite de
+chaque module) :
+
+- **Désactivé** (par défaut) : rien n'est enregistré ;
+- **Infos** : activité du module, telle que l'affichent ses journaux à l'écran (connexions, requêtes,
+  erreurs, messages de `ctx.log`), son démarrage et son arrêt, et les actions refusées avec leur
+  erreur ;
+- **Débogage** : en plus, chaque action appelée par l'interface ou le pilotage IA, avec ses arguments et son résultat,
+  et chaque événement diffusé (sauf les états et valeurs, trop fréquents).
+
+Le journal est écrit dans `<userData>/logs/<id>.log`, une ligne par entrée séparée par des tabulations
+(`date  NIVEAU  instance  message`). Mots de passe, clés et jetons sont masqués (`***`). Un fichier de
+plus de 5 Mo est archivé en `<id>.1.log` (deux archives conservées). Les boutons de chaque module
+ouvrent ou effacent son journal ; le dossier des journaux s'ouvre depuis le bas de la liste. Les
+niveaux sont conservés dans `<userData>/preferences.json` (`moduleLogs`) et s'appliquent dès le
+démarrage, même à un module désactivé lorsqu'il sera réactivé.
+
 ## Modules refusés
 
 Avant de charger un module, le process principal vérifie son [manifeste](architecture.md#manifeste).

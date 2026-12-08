@@ -3,7 +3,9 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faArrowsRotate,
   faBox,
+  faEraser,
   faFileImport,
+  faFileLines,
   faFolderOpen,
   faMagnifyingGlass,
   faTrashCan,
@@ -11,14 +13,13 @@ import {
   faCode
 } from '@fortawesome/free-solid-svg-icons'
 import { MODULE_API_VERSION, parseVersion } from '@azerxim/sulfur-sdk'
-import { Button, ErrorBanner, Modal } from '@azerxim/sulfur-sdk/ui'
+import { Button, ErrorBanner, Modal, Select } from '@azerxim/sulfur-sdk/ui'
 import { availableModules, rejectedModules, setDisabledModules } from '../../enabled-modules'
 import { externalModules, reloadExternalModules } from '../../external-modules'
 import { useModuleActivity } from '../../activity'
 import { useI18n, useManifestText, usePreferences } from '../../preferences'
 import { Badge, Panel, Segmented, Switch, versionOrder } from './shared'
 
-/** Texte comparable sans casse ni accents (filtre des modules). */
 /**
  * Versions du SDK des modules acceptées : même version majeure que l'API de Sulfur, jusqu'à elle
  * (un paquet construit avec un SDK plus récent ou d'une autre version majeure est refusé).
@@ -37,6 +38,7 @@ function useModuleNames() {
       .join(', ')
 }
 
+/** Texte comparable sans casse ni accents (filtre des modules). */
 const normalize = (text) => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 /**
@@ -58,6 +60,27 @@ function ModulesPanel() {
   const { groups, modules } = availableModules()
   const rejected = rejectedModules()
   const running = modules.filter((m) => activity(m.manifest.id).active).length
+  /** Journal des modules : dossier des fichiers et niveau de chaque module (absent : désactivé). */
+  const [logs, setLogs] = useState({ dir: null, levels: {} })
+  useEffect(() => {
+    window.sulfur
+      .invoke('modules:logs')
+      .then(setLogs)
+      .catch((err) => setError(err.message))
+  }, [])
+  const logLevel = (id) => logs.levels[id] ?? 'off'
+  const activeLogs = Object.keys(logs.levels).length
+
+  /** Action sur le journal (niveau, ouverture, effacement) : erreur affichée dans le panneau. */
+  async function logAction(channel, ...args) {
+    setError(null)
+    try {
+      const result = await window.sulfur.invoke(channel, ...args)
+      if (channel === 'modules:setLogLevel') setLogs((l) => ({ ...l, levels: result }))
+    } catch (err) {
+      setError(err.message)
+    }
+  }
 
   async function apply(next) {
     setBusy(true)
@@ -98,7 +121,8 @@ function ModulesPanel() {
       title={t('settings.moduleSwitch.title')}
       subtitle={[
         t('settings.moduleSwitch.summary', { enabled: modules.length - disabled.length, total: modules.length }),
-        running > 0 && t('settings.moduleSwitch.running', { count: running })
+        running > 0 && t('settings.moduleSwitch.running', { count: running }),
+        activeLogs > 0 && t('settings.moduleSwitch.logs.active', { count: activeLogs })
       ]
         .filter(Boolean)
         .join(' · ')}
@@ -136,6 +160,7 @@ function ModulesPanel() {
       }
     >
       <p className="px-3.5 pt-2.5 text-xs text-slate-500">{t('settings.moduleSwitch.hint')}</p>
+      <p className="px-3.5 pt-1 text-xs text-slate-500">{t('settings.moduleSwitch.logs.hint')}</p>
       <div className="px-3.5 pt-2.5 empty:hidden">
         <ErrorBanner error={error} onClose={() => setError(null)} />
       </div>
@@ -181,7 +206,7 @@ function ModulesPanel() {
               return (
                 <div
                   key={manifest.id}
-                  className={`grid min-h-12 grid-cols-[44px_minmax(0,1fr)_auto_minmax(56px,auto)] items-center gap-2.5 border-t border-ink-800/70 px-3.5 py-1 ${
+                  className={`grid min-h-12 grid-cols-[44px_minmax(0,1fr)_auto_auto_minmax(56px,auto)] items-center gap-2.5 border-t border-ink-800/70 px-3.5 py-1 ${
                     enabled ? '' : 'opacity-60'
                   }`}
                 >
@@ -215,6 +240,43 @@ function ModulesPanel() {
                       !enabled && <span className="text-slate-500">{t('settings.moduleSwitch.disabled')}</span>
                     )}
                   </span>
+                  <span className="flex items-center gap-1">
+                    <Select
+                      className="h-7! w-28! py-0! text-xs!"
+                      aria-label={t('settings.moduleSwitch.logs.label', { name })}
+                      title={t('settings.moduleSwitch.logs.label', { name })}
+                      value={logLevel(manifest.id)}
+                      onChange={(e) => logAction('modules:setLogLevel', manifest.id, e.target.value)}
+                    >
+                      {['off', 'info', 'debug'].map((level) => (
+                        <option key={level} value={level}>
+                          {t('settings.moduleSwitch.logs.option', {
+                            level: t(`settings.moduleSwitch.logs.levels.${level}`)
+                          })}
+                        </option>
+                      ))}
+                    </Select>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7! px-2!"
+                      title={t('settings.moduleSwitch.logs.open')}
+                      aria-label={t('settings.moduleSwitch.logs.open')}
+                      onClick={() => logAction('modules:openLog', manifest.id)}
+                    >
+                      <FontAwesomeIcon icon={faFileLines} className="size-3.5" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7! px-2!"
+                      title={t('settings.moduleSwitch.logs.clear')}
+                      aria-label={t('settings.moduleSwitch.logs.clear')}
+                      onClick={() => logAction('modules:clearLog', manifest.id)}
+                    >
+                      <FontAwesomeIcon icon={faEraser} className="size-3.5" />
+                    </Button>
+                  </span>
                   <span className="text-right font-mono text-[11px] text-slate-500">{manifest.version}</span>
                 </div>
               )
@@ -243,6 +305,20 @@ function ModulesPanel() {
               </span>
             ))}
           </div>
+        </div>
+      )}
+      {logs.dir && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2.5 border-t border-ink-800 bg-ink-950 px-3.5 py-2.5">
+          <span className="text-xs text-slate-400">{t('settings.moduleSwitch.logs.folder')}</span>
+          <code
+            className="min-w-0 flex-1 basis-48 truncate font-mono text-xs text-slate-200 select-text"
+            title={logs.dir}
+          >
+            {logs.dir}
+          </code>
+          <Button size="sm" onClick={() => logAction('modules:openLogsDir')}>
+            <FontAwesomeIcon icon={faFolderOpen} className="size-3.5" /> {t('settings.moduleSwitch.logs.openFolder')}
+          </Button>
         </div>
       )}
       <p className="px-3.5 pt-2 pb-3 text-[11px] text-slate-500">{t('settings.moduleSwitch.api', SDK_RANGE)}</p>

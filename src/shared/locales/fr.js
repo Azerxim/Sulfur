@@ -35,6 +35,8 @@ export default {
     }
   },
   errors: {
+    unknownModule: 'Module inconnu : {id}',
+    invalidLogLevel: 'Niveau de journal inconnu : {level}',
     unknownChannel: 'Fonction indisponible : {channel} (module désactivé ?)',
     externalBusy: 'Arrêtez les serveurs et clients de ces modules avant d’actualiser les modules externes : {modules}',
     modulePackage: 'Paquet de module refusé : {problem}',
@@ -91,6 +93,11 @@ export default {
       archive: 'archive invalide : {message}',
       missingFile: 'fichier « {file} » absent du paquet'
     }
+  },
+  logs: {
+    activated: 'Module démarré (version {version})',
+    deactivated: 'Module arrêté',
+    started: 'Journal activé (niveau {level})'
   },
   home: {
     name: 'Vue d’ensemble',
@@ -304,6 +311,18 @@ export default {
       disableGroup: 'Désactiver tous les modules du groupe {group} (sauf ceux en marche)',
       additional: 'Additionnel',
       rejected: 'Modules non chargés ({count})',
+      logs: {
+        title: 'Journal',
+        hint: "Journal de chaque module dans un fichier : Infos enregistre l'activité du module (connexions, requêtes, erreurs), Débogage y ajoute chaque action appelée et chaque événement. Mots de passe et clés sont masqués ; un fichier de plus de 5 Mo est archivé (deux archives conservées).",
+        option: 'Journal : {level}',
+        levels: { off: 'Désactivé', info: 'Infos', debug: 'Débogage' },
+        label: 'Journal du module {name}',
+        open: 'Ouvrir le journal',
+        clear: 'Effacer le journal',
+        folder: 'Dossier des journaux :',
+        openFolder: 'Ouvrir',
+        active: '{count} journal(aux) actif(s)'
+      },
       api: 'Modules acceptés : SDK {min} à {max}'
     },
     externalModules: {

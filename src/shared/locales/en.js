@@ -35,6 +35,8 @@ export default {
     }
   },
   errors: {
+    unknownModule: 'Unknown module: {id}',
+    invalidLogLevel: 'Unknown log level: {level}',
     unknownChannel: 'Function unavailable: {channel} (module disabled?)',
     externalBusy: 'Stop the servers and clients of these modules before refreshing the external modules: {modules}',
     modulesBusy: 'Stop the servers and clients of these modules before disabling them: {modules}',
@@ -87,6 +89,11 @@ export default {
       archive: 'invalid archive: {message}',
       missingFile: 'file “{file}” missing from the package'
     }
+  },
+  logs: {
+    activated: 'Module started (version {version})',
+    deactivated: 'Module stopped',
+    started: 'Log enabled (level {level})'
   },
   home: {
     name: 'Overview',
@@ -299,6 +306,18 @@ export default {
       disableGroup: 'Disable every module of the {group} group (except running ones)',
       additional: 'Additional',
       rejected: 'Modules not loaded ({count})',
+      logs: {
+        title: 'Log',
+        hint: 'Log of each module in a file: Info records the module activity (connections, requests, errors), Debug also records every action called and every event. Passwords and keys are masked; a file over 5 MB is archived (two archives kept).',
+        option: 'Log: {level}',
+        levels: { off: 'Off', info: 'Info', debug: 'Debug' },
+        label: 'Log of module {name}',
+        open: 'Open log',
+        clear: 'Clear log',
+        folder: 'Logs folder:',
+        openFolder: 'Open',
+        active: '{count} active log(s)'
+      },
       api: 'Accepted modules: SDK {min} to {max}'
     },
     externalModules: {

@@ -125,8 +125,14 @@ Le contexte `ctx` :
 | `ctx.expose(api)`           | publie les points de données du module (voir plus bas)                                      |
 | `ctx.peers()`               | points publiés par les autres modules actifs                                                |
 | `ctx.dataDir`               | dossier de données propre au module (`<données utilisateur>/modules/<id>`)                  |
-| `ctx.log(...)`              | journal du process principal (visible en lançant Sulfur depuis un terminal)                 |
+| `ctx.log(...)`              | console du process principal et, au niveau Infos, journal du module (voir ci-dessous)       |
+| `ctx.logger.info(msg, src)` | entrée du journal du module (`error`, `warn`, `info`, `debug`) ; `ctx.logger.level()`       |
 
+- **Journal** : le niveau du journal de chaque module se règle dans Paramètres → Modules
+  ([gestion des modules](module-management.md#journal-des-modules)). Les événements `log` (ou
+  `<rôle>:<instance>:log`) émis par le module y sont écrits sans autre travail : une entrée
+  `{ level, message, … }` ou un tableau d'entrées ; les champs autres que `id`, `time` et `level` sont
+  ajoutés au message. En débogage, Sulfur y ajoute chaque action appelée et chaque événement émis.
 - **Erreurs** : levez une `Error` avec un message traduit (`t('my-module.errors.…')`) ; l'interface
   la reçoit telle quelle.
 - **`busy()`** : retourne `true` quand un serveur tourne ou qu'un client est connecté. Sulfur refuse
@@ -253,7 +259,9 @@ paquets est `<données utilisateur>/module-packages` : `~/.config/Sulfur` (Linux
 
 - un module refusé est listé dans Paramètres → Modules avec la raison (manifeste invalide, API
   incompatible, identifiant déjà pris, fichier manquant…) ;
-- lancez Sulfur depuis un terminal pour voir `ctx.log` et les erreurs du process principal ;
+- réglez le journal du module sur Débogage (Paramètres → Modules) pour suivre ses actions et ses
+  événements dans `<userData>/logs/<id>.log`, ou lancez Sulfur depuis un terminal pour voir
+  `ctx.log` et les erreurs du process principal ;
 - une interface qui ne se charge pas est aussi listée dans Paramètres → Modules ; pour la déboguer,
   lancez Sulfur depuis ses sources (`npm run dev`) et ouvrez les outils de développement avec F12.
 
