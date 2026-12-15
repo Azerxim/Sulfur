@@ -23,7 +23,7 @@
 | --- | --- |
 | [OPC UA](modules/opcua.md) | Server with variables, structures, methods, alarms and history; full client |
 | [Modbus](modules/modbus.md) | TCP, Modbus/TCP Security, RTU over TCP, RTU / ASCII on a serial link |
-| [Siemens S7](modules/s7.md) | Simulated S7comm PLC and S7 client |
+| [Siemens S7](modules/s7.md) | Simulated S7 PLC and S7 client, over S7comm and S7CommPlus (TLS, symbolic access) |
 | [PLCSim Advanced](modules/plcsim.md) | Drives S7-PLCSIM Advanced virtual PLCs (Windows) |
 
 **IT and network protocols**

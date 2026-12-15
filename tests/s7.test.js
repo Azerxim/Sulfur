@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { S7Server } from '@modules/s7/main/server'
 import { S7Client } from '@modules/s7/main/client'
+import { S7PlusClient } from '@modules/s7/main/plus/client'
 import { createPointsApi } from '@modules/s7/main/points'
 import { EXAMPLE_SERVER_CONFIG } from '@modules/s7/shared/constants'
 import { formatAddress, parseAddress, resolveAddress } from '@modules/s7/shared/address'
@@ -151,7 +152,9 @@ describe('Serveur et client S7', () => {
     await connect()
     client.addWatch({ address: 'DB2.DBD0', dataType: 'Real', label: 'Consigne' })
     await sleep(200)
-    const api = createPointsApi({ instances: fakeInstances({ server, client }) })
+    // Client du module : deux protocoles (ici S7comm connecté, S7CommPlus non connecté).
+    const host = { classic: client, plus: new S7PlusClient() }
+    const api = createPointsApi({ instances: fakeInstances({ server, client: host }) })
     const points = api.points()
     const watch = points.find((p) => p.group === 'client')
     expect(watch.name).toBe('Consigne (DB2.DBD0)')

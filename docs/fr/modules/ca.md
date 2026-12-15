@@ -34,6 +34,14 @@ HTTPS, Syslog TLS, ou pour des équipements réels.
 
   Une autorité importée est rattachée à son émetteur s'il est déjà présent, et une racine importée
   après ses intermédiaires leur est rattachée.
+- **Import d'un certificat déjà signé** (serveur, client, équipement…), par le même dialogue
+  (bouton *Importer* des autorités ou des certificats émis) : certificat PEM ou DER avec sa clé
+  privée facultative, ou fichier PKCS#12. Le certificat est rangé parmi les certificats émis de son
+  autorité émettrice (badge *importé*), reconnue par son nom et sa signature : elle doit être
+  présente, ou suivre le certificat dans le texte ou le fichier (chaîne), auquel cas elle est
+  importée sans clé. Le profil est déduit des usages du certificat. Sans clé, le certificat est
+  rangé seul (export du certificat et de la chaîne) ; le réimporter avec sa clé la lui ajoute. Si
+  l'autorité a sa clé, le certificat importé peut être révoqué et figure dans sa CRL.
 - **Émission** avec une nouvelle clé, par profil : serveur TLS, client TLS, serveur et client,
   **application OPC UA** (URI d'application obligatoire, usages de clé exigés par les politiques de
   sécurité OPC UA) et **Modbus/TCP Security** (rôle du client dans l'extension

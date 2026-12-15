@@ -2,7 +2,7 @@ import { builtinManifest } from '@modules/builtin'
 export const S7_MODULE = builtinManifest({
   id: 's7',
   name: 'Siemens S7',
-  description: 'Automate S7 simulé (S7comm) et client S7 (S7-300/400/1200/1500)'
+  description: 'Automate S7 simulé et client S7 : S7comm (S7-300/400/1200/1500) et S7CommPlus (S7-1200/1500, TLS)'
 })
 
 /**
@@ -20,8 +20,11 @@ export const AREAS = {
 export const AREA_BY_CODE = Object.fromEntries(Object.entries(AREAS).map(([key, a]) => [a.code, key]))
 
 /**
- * Types de données S7 et taille en octets (0 : un bit). Les valeurs sont toujours big-endian.
- * `String` : chaîne S7 (longueur max + longueur courante + caractères), sur 2 + `length` octets.
+ * Types de données S7 et taille en octets (0 : un bit), disposition d'un bloc de données standard
+ * (non optimisé) : big-endian. `String` : longueur max, longueur courante et caractères, sur
+ * 2 + `length` octets ; `WString` : idem sur 2 octets chacune, caractères UTF-16, 4 + 2 × `length`.
+ * Time : millisecondes (DInt) ; LTime : nanosecondes (LInt) ; Date : jours depuis le 1990-01-01
+ * (UInt) ; TimeOfDay : millisecondes depuis minuit (UDInt). Mêmes types que S7CommPlus.
  */
 export const DATA_TYPES = {
   Bool: 0,
@@ -32,16 +35,32 @@ export const DATA_TYPES = {
   Word: 2,
   Int: 2,
   UInt: 2,
+  WChar: 2,
+  Date: 2,
   DWord: 4,
   DInt: 4,
   UDInt: 4,
   Real: 4,
+  Time: 4,
+  TimeOfDay: 4,
+  LWord: 8,
+  LInt: 8,
+  ULInt: 8,
   LReal: 8,
-  String: 2
+  LTime: 8,
+  String: 2,
+  WString: 4
 }
 
-/** Longueur maximale d'une chaîne S7. */
+/** Types de chaînes (longueur réglable). */
+export const STRING_TYPES = ['String', 'WString']
+
+/** Longueur maximale d'une chaîne S7 (String) et d'une chaîne Unicode (WString). */
 export const MAX_STRING_LENGTH = 254
+export const MAX_WSTRING_LENGTH = 16382
+
+/** Nombre maximal d'éléments d'un tableau. */
+export const MAX_ARRAY_COUNT = 1000
 export const DEFAULT_STRING_LENGTH = 32
 
 /** Types de connexion (premier octet du TSAP distant). */
@@ -98,6 +117,11 @@ export const EXAMPLE_SERVER_CONFIG = {
     { number: 2, size: 128, name: 'Settings' }
   ],
   identity: DEFAULT_IDENTITY,
+  /**
+   * S7CommPlus sur le même port (TLS 1.3, accès symbolique) : niveau de protection sans mot de passe
+   * (full, read, hmi, none) et mot de passe qui donne l'accès complet (enregistré en clair).
+   */
+  plus: { enabled: true, protection: { level: 'full', password: '' } },
   points: [
     {
       id: 's7-pt-1',

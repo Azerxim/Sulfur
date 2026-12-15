@@ -1,7 +1,7 @@
 import { faComputer, faServer } from '@fortawesome/free-solid-svg-icons'
 import { InstancesPage, useInstanceStatuses } from '@azerxim/sulfur-sdk/ui'
 import ServerPanel from './ServerPanel'
-import ClientPanel from './ClientPanel'
+import ClientView from './ClientView'
 import { t } from '../shared/i18n'
 
 /** États au repos, avant la première lecture. */
@@ -27,7 +27,7 @@ export default function S7View() {
           case 'server':
             return <ServerPanel instance={instance} status={status} />
           default:
-            return <ClientPanel instance={instance} status={status} />
+            return <ClientView instance={instance} status={status} />
         }
       }}
     </InstancesPage>

@@ -87,7 +87,9 @@ export default {
       activateFailed: 'the module failed to start: {message}',
       rendererFailed: 'the module interface could not be loaded: {message}',
       archive: 'invalid archive: {message}',
-      missingFile: 'file “{file}” missing from the package'
+      missingFile: 'file “{file}” missing from the package',
+      superseded:
+        'built into the {module} module since Sulfur {version}: this package is no longer loaded, you can uninstall it'
     }
   },
   logs: {

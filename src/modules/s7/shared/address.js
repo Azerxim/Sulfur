@@ -1,4 +1,12 @@
-import { AREAS, DATA_TYPES, DEFAULT_STRING_LENGTH, MAX_STRING_LENGTH } from './constants'
+import {
+  AREAS,
+  DATA_TYPES,
+  DEFAULT_STRING_LENGTH,
+  MAX_ARRAY_COUNT,
+  MAX_STRING_LENGTH,
+  MAX_WSTRING_LENGTH,
+  STRING_TYPES
+} from './constants'
 import { t } from './i18n'
 
 /**
@@ -49,21 +57,42 @@ function checked(raw, { bit, ...address }) {
   return { ...address, bit: b }
 }
 
-/** Longueur effective d'une chaîne (1 à 254). */
-export const stringLength = (length) =>
-  Math.min(MAX_STRING_LENGTH, Math.max(1, Math.round(Number(length)) || DEFAULT_STRING_LENGTH))
+/** Longueur effective d'une chaîne : 1 à 254 (String) ou 1 à 16382 (WString). */
+export const stringLength = (length, dataType = 'String') =>
+  Math.min(
+    dataType === 'WString' ? MAX_WSTRING_LENGTH : MAX_STRING_LENGTH,
+    Math.max(1, Math.round(Number(length)) || DEFAULT_STRING_LENGTH)
+  )
 
 /** Nombre d'octets occupés par une valeur (1 pour un booléen). */
 export function typeSize(dataType, length) {
   if (!(dataType in DATA_TYPES)) throw new Error(t('s7.errors.unknownType', { type: dataType }))
   if (dataType === 'String') return 2 + stringLength(length)
+  if (dataType === 'WString') return 4 + 2 * stringLength(length, 'WString')
   return DATA_TYPES[dataType] || 1
+}
+
+/** Nombre d'éléments d'un tableau (0 : valeur simple), vérifié. */
+export function arrayCount(count) {
+  const n = Number(count ?? 0) || 0
+  if (!Number.isInteger(n) || n < 0 || n > MAX_ARRAY_COUNT)
+    throw new Error(t('s7.errors.invalidCount', { max: MAX_ARRAY_COUNT }))
+  return n
+}
+
+/**
+ * Octets occupés par une valeur ou un tableau : éléments contigus ; un tableau de booléens est
+ * rangé bit à bit à partir du bit de l'adresse (comme dans un bloc de données standard).
+ */
+export function valueSize(dataType, { length, count = 0, bit = 0 } = {}) {
+  if (dataType === 'Bool') return count ? Math.ceil(((bit ?? 0) + count) / 8) : 1
+  return typeSize(dataType, length) * (count || 1)
 }
 
 /** Lettre de taille correspondant à un type (adresses affichées). */
 function sizeLetter(dataType) {
   if (dataType === 'Bool') return 'X'
-  if (dataType === 'String') return 'B'
+  if (STRING_TYPES.includes(dataType) || DATA_TYPES[dataType] === 8) return 'B'
   return { 2: 'W', 4: 'D' }[DATA_TYPES[dataType]] ?? 'B'
 }
 
@@ -80,20 +109,22 @@ export function formatAddress({ area, db, offset, bit }, dataType) {
 
 /**
  * Adresse d'une valeur typée, vérifiée : un booléen exige un numéro de bit, les autres types une
- * adresse d'octet. Retourne { area, db, offset, bit, size (octets), dataType, length, text }.
+ * adresse d'octet. `count` : nombre d'éléments d'un tableau (0 : valeur simple). Retourne
+ * { area, db, offset, bit, size (octets), dataType, length, count, text }.
  */
-export function resolveAddress(text, dataType, length) {
+export function resolveAddress(text, dataType, length, count = 0) {
   const address = parseAddress(text)
   const bit = dataType === 'Bool'
   if (bit && address.bit === null)
     throw new Error(t('s7.errors.boolNeedsBit', { address: formatAddress(address, 'Byte') }))
   if (!bit && address.bit !== null) throw new Error(t('s7.errors.typeNeedsByte', { type: dataType }))
-  const size = typeSize(dataType, length)
+  const n = arrayCount(count)
   return {
     ...address,
     dataType,
-    length: dataType === 'String' ? stringLength(length) : undefined,
-    size,
+    length: STRING_TYPES.includes(dataType) ? stringLength(length, dataType) : undefined,
+    count: n,
+    size: valueSize(dataType, { length, count: n, bit: address.bit }),
     text: formatAddress(address, dataType)
   }
 }

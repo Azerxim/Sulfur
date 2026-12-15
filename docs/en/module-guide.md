@@ -189,8 +189,7 @@ function MyModuleView() {
 ### Extending another module (extensions)
 
 A module can add tabs to the page of another module instead of (or as well as) having its own page:
-an additional module thus extends a standard module (S7CommPlus tab in Siemens S7, PubSub in
-OPC UA…).
+an additional module thus extends a standard module (PubSub tab in OPC UA…).
 
 ```jsx
 // The manifest declares the extended modules: extends: ['modbus'] (shown before installation).

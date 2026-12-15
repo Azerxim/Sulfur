@@ -112,7 +112,9 @@ describe('Autorités', () => {
     const wrongKey = await text(issuingId, null, 'key-pem')
     expect(await errorOf(other.importAuthority({ certificate, privateKey: wrongKey }))).toMatch(/does not match/)
     const leaf = await text(issuingId, await issue(), 'cert-pem')
-    expect(await errorOf(other.importAuthority({ certificate: leaf, privateKey }))).toMatch(/not an authority/)
+    // Certificat final : rangé sous son autorité émettrice, s'il a la bonne clé et si elle est présente.
+    expect(await errorOf(other.importAuthority({ certificate: leaf, privateKey }))).toMatch(/does not match/)
+    expect(await errorOf(other.importAuthority({ certificate: leaf }))).toMatch(/is missing/)
   })
 })
 

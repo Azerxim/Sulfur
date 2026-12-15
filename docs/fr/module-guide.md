@@ -192,8 +192,7 @@ function MyModuleView() {
 ### Compléter un autre module (extensions)
 
 Un module peut ajouter des onglets à la page d'un autre module au lieu (ou en plus) d'avoir sa propre
-page : un module additionnel complète ainsi un module standard (onglet S7CommPlus dans Siemens S7,
-PubSub dans OPC UA…).
+page : un module additionnel complète ainsi un module standard (onglet PubSub dans OPC UA…).
 
 ```jsx
 // Le manifeste déclare les modules complétés : extends: ['modbus'] (affiché avant l'installation).

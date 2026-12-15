@@ -210,8 +210,9 @@ export function PemField({ label, kind, value, onChange, placeholder }) {
 }
 
 /**
- * Import d'une autorité existante : certificat et clé privée (facultative, éventuellement chiffrée),
- * ou fichier PKCS#12 (.p12 / .pfx). `onImported({ id, list })`.
+ * Import d'une autorité existante, ou d'un certificat déjà signé (rangé sous son autorité émettrice) :
+ * certificat et clé privée (facultative, éventuellement chiffrée), ou fichier PKCS#12 (.p12 / .pfx).
+ * `onImported({ id, list })` : `id` est l'autorité ajoutée, ou l'émettrice du certificat importé.
  */
 export function ImportAuthorityDialog({ onClose, onImported }) {
   const [mode, setMode] = useState('pem')

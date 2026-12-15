@@ -1,7 +1,11 @@
+import plus from './plus/fr'
+
 export default {
   s7: {
+    // Textes de S7CommPlus (s7.plus.*).
+    ...plus,
     name: 'Siemens S7',
-    description: 'Automate S7 simulé (S7comm) et client S7 (S7-300/400/1200/1500)',
+    description: 'Automate S7 simulé et client S7 : S7comm (S7-300/400/1200/1500) et S7CommPlus (S7-1200/1500, TLS)',
     tabs: { server: 'Automate' },
     address: 'Adresse',
     stringLength: 'Longueur de chaîne',
@@ -30,6 +34,18 @@ export default {
       copyright: 'Copyright'
     },
     server: {
+      plus: {
+        title: 'S7CommPlus (S7-1200 / S7-1500)',
+        enabled: 'Servir aussi S7CommPlus sur ce port (TLS 1.3, accès symbolique)',
+        certificate: 'Certificat de la CPU (SHA-256) :',
+        hint: 'Les clients S7CommPlus (TIA Portal, IHM, client de Sulfur) se connectent au même port avec le TSAP « SIMATIC-ROOT-HMI » ou « -ES », sur les mêmes blocs et valeurs. Symboles : "<nom du DB>".<nom du point> pour les blocs de données, <nom du point> pour les zones I, Q et M ; un nom à points crée une structure. Un point dont le nom contient « [ », « ] » ou des guillemets n’est pas servi en S7CommPlus.',
+        passwordHint:
+          'Le mot de passe donne l’accès complet ; il est enregistré en clair dans la configuration de l’automate.'
+      },
+      optimized: 'Optimisé',
+      optimizedHint:
+        'Bloc optimisé : accès symbolique seulement (S7CommPlus), refusé en S7comm comme sur une vraie CPU',
+      countHint: 'Nombre d’éléments d’un tableau (vide : valeur simple) ; valeurs séparées par des virgules',
       title: 'Automate simulé',
       running: 'En marche · {count} connexion(s)',
       host: "Interface d'écoute",
@@ -60,6 +76,7 @@ export default {
       cellTitle: '{offset} · {name} ({type}) = {value}'
     },
     activity: {
+      protocol: 'Protocole',
       clients: 'Clients connectés ({count})',
       client: 'Client',
       requests: 'Requêtes',
@@ -71,6 +88,12 @@ export default {
       noEvent: 'Aucun événement'
     },
     client: {
+      protocolLocked: 'Protocole de la connexion en cours : déconnectez pour en changer',
+      protocolHints: {
+        s7comm: 'Adresses absolues (DB1.DBD0, MW10…) : S7-300 / 400 / 1200 / 1500 avec accès PUT/GET, DB non optimisés',
+        s7plus:
+          'Accès symbolique ("Process".Temperature) sur TLS 1.3 : S7-1500 dès le firmware V2.9, S7-1200 dès V4.5, sans PUT/GET'
+      },
       connectedTo: 'Connecté à {endpoint} · TSAP {tsap} · PDU {pdu}',
       host: "Adresse de l'automate",
       pduSize: 'PDU demandée',
@@ -130,6 +153,7 @@ export default {
       54786: 'Protection : opération interdite (mot de passe ou niveau de protection)'
     },
     log: {
+      plusDisabled: 'Connexion S7CommPlus de {remote} refusée : S7CommPlus est désactivé',
       started: 'Automate démarré sur {endpoint}',
       stopped: 'Automate arrêté',
       connected: 'Connexion de {remote}',
@@ -148,6 +172,7 @@ export default {
       }
     },
     errors: {
+      invalidCount: 'Nombre d’éléments du tableau entre 0 et {max}',
       invalidAddress: 'Adresse S7 invalide : {address} (exemples : DB1.DBX0.0, DB1.DBW2, MW10, I0.1, QB0)',
       invalidBit: 'Numéro de bit invalide (0 à 7) : {address}',
       invalidDb: 'Numéro de bloc de données invalide (1 à 65535) : {address}',

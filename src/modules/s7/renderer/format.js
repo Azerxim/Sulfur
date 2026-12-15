@@ -2,6 +2,7 @@ import { getLocale } from '@azerxim/sulfur-sdk'
 /** Valeur affichée : nombres à 7 chiffres significatifs, chaînes entre guillemets. */
 export function formatValue(v) {
   if (v === null || v === undefined) return '—'
+  if (Array.isArray(v)) return v.map(formatValue).join(', ')
   if (typeof v === 'number' && !Number.isInteger(v)) return Number(v.toPrecision(7)).toString()
   return String(v)
 }

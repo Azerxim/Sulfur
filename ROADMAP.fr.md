@@ -41,7 +41,7 @@ Fiabiliser l'existant avant d'ajouter des fonctionnalités.
   - [X] Socle (SDK, activité, simulateur, courbes, migration des configurations) et module Modbus.
   - [X] Autres modules de protocole : OPC UA, HTTP, NTP, Siemens S7, MQTT, SNMP, Syslog, DNS,
     DHCP, LDAP / RADIUS, TFTP, FTP / SFTP, CoAP / LwM2M.
-  - [X] Module additionnel Siemens S7 Enhanced (nécessite le SDK 1.2).
+  - [X] S7CommPlus (autrefois module additionnel Siemens S7 Enhanced), intégré au module Siemens S7.
 
 ## Fonctions de simulation
 
@@ -73,7 +73,7 @@ l'installer dans Sulfur, sans validation ni signature. Les modules sans marque s
 | Type                                      | Modules                                                                                                         |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | **Standard** (intégrés)                   | OPC UA, Modbus (TCP, RTU, ASCII), HTTP / REST, NTP, MQTT, SNMP, Syslog, DNS, LDAP / RADIUS, FTP / SFTP, TFTP, Proxy TCP / UDP, DHCP, CoAP / LwM2M, Siemens S7, PLCSim Advanced, Autorité de certification, Explorateur réseau, Terminal série, Simulateur, Courbes |
-| **Additionnels** (paquets séparés)        | Siemens S7 Enhanced, Sparkplug B, EtherNet/IP (CIP), BACnet/IP, OPC UA PubSub, Mitsubishi MC / SLMP, Omron FINS, Beckhoff ADS, KNX/IP, PROFINET DCP, IEC 60870-5-104, DNP3, IEC 61850, DLMS/COSEM, M-Bus, PTP |
+| **Additionnels** (paquets séparés)        | Sparkplug B, EtherNet/IP (CIP), BACnet/IP, OPC UA PubSub, Mitsubishi MC / SLMP, Omron FINS, Beckhoff ADS, KNX/IP, PROFINET DCP, IEC 60870-5-104, DNP3, IEC 61850, DLMS/COSEM, M-Bus, PTP |
 
 Structure à mettre en place avant le premier module additionnel :
 
@@ -140,7 +140,8 @@ Outils transverses qui servent à tous les modules et facilitent la mise en plac
 
 - [X] **Autorité de certification** : autorités racines et intermédiaires (ECDSA, RSA), import
   d'une autorité existante (certificat et clé, certificat seul en lecture seule, fichier PKCS#12
-  actuel ou ancien), émission par profil (serveur / client TLS, application OPC UA,
+  actuel ou ancien), import d'un certificat déjà signé (rangé sous son autorité émettrice, avec ou
+  sans sa clé), émission par profil (serveur / client TLS, application OPC UA,
   Modbus/TCP Security avec rôle), signature de CSR, révocation et CRL, export PEM / DER / chaîne /
   PKCS#12, sans passer par OpenSSL ; ACME : client (signataires externes comme Let's Encrypt ou
   step-ca, défis HTTP-01 / DNS-01, renouvellement, révocation) et serveur (Certbot et équipements
@@ -241,14 +242,15 @@ Protocoles plus simples, rapides à livrer, utiles pour superviser et intégrer 
   - [ ] Reconnexion automatique du pont PowerShell après un arrêt imprévu (délai croissant entre
     les tentatives)
   - [ ] Lecture découpée en lots pour les tables de plusieurs milliers de variables
-- [X] **Siemens S7 Enhanced** *(additionnel)* : protocole S7CommPlus des S7-1500 (firmware V2.9 et
-  suivants) et S7-1200 (V4.5 et suivants) sur TLS 1.3 : accès symbolique aux blocs de données
-  optimisés et aux variables API (sans activer PUT / GET), exploration des blocs, structures et
-  tableaux, authentification par mot de passe, certificat de la CPU épinglable, RUN / STOP,
-  surveillance publiée comme points ; automate simulé (blocs optimisés, zones I / Q / M,
-  générateurs, niveaux de protection, défauts du simulateur). Onglet S7CommPlus de la page du
-  module Siemens S7 (extensions de modules), automates simulés et clients en nombre libre
-  (version 0.2, SDK 1.2)
+- [X] **Siemens S7 : S7CommPlus** (autrefois module additionnel Siemens S7 Enhanced, intégré au
+  module Siemens S7 dans Sulfur 0.8) : protocole des S7-1500 (firmware V2.9 et suivants) et
+  S7-1200 (V4.5 et suivants) sur TLS 1.3. Une CPU simulée, deux protocoles : S7comm et S7CommPlus
+  sur le même port, sur les mêmes blocs et valeurs (accès symbolique aux points, blocs optimisés
+  réservés à S7CommPlus, niveaux de protection et mot de passe, RUN / STOP et défauts communs).
+  Client S7 avec choix du protocole : accès symbolique sans PUT / GET, exploration des blocs,
+  structures et tableaux, authentification, certificat épinglable, surveillance publiée comme
+  points. Types communs aux deux protocoles (LInt, ULInt, LWord, WChar, WString, Time, LTime, Date,
+  Time_Of_Day) et tableaux ; reprise des réglages de Siemens S7 Enhanced
   - [ ] essais avec une CPU réelle et PLCSim Advanced
   - [ ] abonnements à la place de l'interrogation périodique, alarmes
   - [ ] types DTL, Date_And_Time, LDT, LTOD, S5Time, tableaux à plusieurs dimensions, tableaux de

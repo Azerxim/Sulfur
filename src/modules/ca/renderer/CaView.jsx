@@ -351,7 +351,16 @@ function IssuedList({ authority, onChange, setDialog }) {
     ''
   ]
   return (
-    <Card id="ca.issued" title={t('ca.list.title', { count: authority.issued.length })} className="shrink-0">
+    <Card
+      id="ca.issued"
+      title={t('ca.list.title', { count: authority.issued.length })}
+      className="shrink-0"
+      actions={
+        <Button size="sm" onClick={() => setDialog({ type: 'import' })}>
+          <FontAwesomeIcon icon={faFileImport} className="size-3.5" /> {t('ca.list.import')}
+        </Button>
+      }
+    >
       <ErrorBanner error={error} onClose={() => setError(null)} />
       {authority.issued.length ? (
         <table className="w-full text-left text-sm">
@@ -377,8 +386,13 @@ function IssuedList({ authority, onChange, setDialog }) {
                   <td className="px-2 py-1.5 text-xs text-slate-400">
                     {t(`ca.profiles.${entry.profile}`, null, entry.profile)}
                     {c.role && <div className="text-slate-500">{t('ca.list.role', { role: c.role })}</div>}
-                    {!entry.hasKey && entry.profile !== 'authority' && (
-                      <div className="text-slate-500">{t('ca.list.fromCsr')}</div>
+                    {entry.source === 'import' ? (
+                      <div className="text-slate-500">
+                        {t(entry.hasKey ? 'ca.list.imported' : 'ca.list.importedNoKey')}
+                      </div>
+                    ) : (
+                      !entry.hasKey &&
+                      entry.profile !== 'authority' && <div className="text-slate-500">{t('ca.list.fromCsr')}</div>
                     )}
                   </td>
                   <td

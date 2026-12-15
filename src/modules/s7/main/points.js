@@ -1,6 +1,7 @@
 import { instanceSection, instancesPointsApi } from '@azerxim/sulfur-sdk'
 import { DEFAULT_SERVER_CONFIG, RETURN_CODES } from '../shared/constants'
 import { isNumericType } from '../shared/codec'
+import { isNumericType as isPlusNumeric } from '../shared/plus/types'
 import { t } from '../shared/i18n'
 
 /** Codes de retour proposés pour le défaut « exception forcée ». */
@@ -24,7 +25,7 @@ export function serverPoints(server, instance, savedConfig = () => ({})) {
         id: p.id,
         name: `${p.name} (${p.address})`,
         dataType: p.dataType,
-        numeric: isNumericType(p.dataType),
+        numeric: isNumericType(p.dataType) && !Number(p.count),
         writable: true
       })),
     // Seuls les points demandés sont lus : un flux scrute souvent quelques points parmi des milliers.
@@ -34,22 +35,39 @@ export function serverPoints(server, instance, savedConfig = () => ({})) {
   }
 }
 
-/** Points d'un client : ses surveillances. */
-export function clientPoints(client) {
+/**
+ * Points d'un client : ses surveillances S7comm (nommées par leur adresse) et S7CommPlus (nommées
+ * par leur symbole). `host` : client à deux protocoles (voir clientHost.js).
+ */
+export function clientPoints(host) {
+  const classic = host.classic
+  const plus = host.plus
+  const plusNumeric = (dataType) => !!dataType && !dataType.startsWith('Array') && isPlusNumeric(dataType)
   return {
-    points: () =>
-      client.status().watches.map((w) => ({
+    points: () => [
+      ...classic.status().watches.map((w) => ({
         id: w.id,
         name: w.label ? `${w.label} (${w.address})` : w.address,
         dataType: w.dataType,
         numeric: isNumericType(w.dataType),
         writable: true
       })),
-    read: (ids) => Object.fromEntries(ids.map((id) => [id, client.last.get(id)?.value ?? undefined])),
+      ...plus.status().watches.map((w) => ({
+        id: w.id,
+        name: w.label ? `${w.label} (${w.symbol})` : w.symbol,
+        dataType: w.dataType ?? '',
+        numeric: plusNumeric(w.dataType),
+        writable: true
+      }))
+    ],
+    read: (ids) =>
+      Object.fromEntries(ids.map((id) => [id, (classic.last.get(id) ?? plus.last.get(id))?.value ?? undefined])),
     async write(id, value) {
-      const watch = client.watches.get(id)
-      if (!watch) throw new Error(t('s7.errors.unknownWatch'))
-      return client.writeValue(watch.address, watch.dataType, value, watch.length)
+      const watch = classic.watches.get(id)
+      if (watch) return classic.writeValue(watch.address, watch.dataType, value, watch.length)
+      const symbolic = plus.watches.get(id)
+      if (symbolic) return plus.writeValue(symbolic.symbol, value)
+      throw new Error(t('s7.errors.unknownWatch'))
     }
   }
 }

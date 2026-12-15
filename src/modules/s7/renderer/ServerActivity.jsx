@@ -32,6 +32,7 @@ export default function ServerActivity({ api, status }) {
             <thead className="text-left text-xs text-slate-500">
               <tr>
                 <th className="pb-2 font-medium">{t('s7.activity.client')}</th>
+                <th className="pb-2 font-medium">{t('s7.activity.protocol')}</th>
                 <th className="pb-2 font-medium">TSAP</th>
                 <th className="pb-2 pl-3 text-right font-medium">PDU</th>
                 <th className="pb-2 pl-3 text-right font-medium">{t('s7.activity.requests')}</th>
@@ -39,15 +40,19 @@ export default function ServerActivity({ api, status }) {
             </thead>
             <tbody>
               {connections.map((c) => (
-                <tr key={c.id} className="border-t border-ink-800">
+                <tr key={`${c.protocol}-${c.id}`} className="border-t border-ink-800">
                   <td className="py-1.5 pr-2">
                     <div className="font-mono text-[13px] text-slate-200">{c.remote}</div>
                     <div className="text-[11px] text-slate-500">
                       {t('s7.activity.since', { time: formatTime(c.since) })}
                     </div>
                   </td>
+                  <td className="py-1.5 pr-2 text-xs">
+                    <div className="text-slate-300">{c.protocol ?? 'S7comm'}</div>
+                    {c.tls && <div className="text-[11px] text-slate-500">{c.tls}</div>}
+                  </td>
                   <td className="py-1.5 pr-2 font-mono text-xs text-slate-400">
-                    {c.tsap ? `${c.tsap.local} → ${c.tsap.remote}` : '—'}
+                    {!c.tsap ? '—' : typeof c.tsap === 'string' ? c.tsap : `${c.tsap.local} → ${c.tsap.remote}`}
                   </td>
                   <td className="py-1.5 text-right font-mono text-slate-400 tabular-nums">{c.pduSize ?? '—'}</td>
                   <td className="py-1.5 text-right font-mono text-slate-300 tabular-nums">{c.requests}</td>

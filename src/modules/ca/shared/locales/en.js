@@ -77,7 +77,7 @@ export default {
     },
     authorities: {
       title: 'Authorities ({count})',
-      none: 'No authority yet: create a root authority, or import an existing one (certificate with or without its private key, or PKCS#12 file).',
+      none: 'No authority yet: create a root authority, or import an existing one (certificate with or without its private key, or PKCS#12 file). An already signed certificate can be imported once its authority is present.',
       create: 'New authority',
       import: 'Import',
       root: 'Root',
@@ -115,30 +115,30 @@ export default {
       creating: 'Generating…'
     },
     import: {
-      title: 'Import an authority',
-      hint: 'The certificate must be an authority certificate (CA) and the private key, if given, must match it. PEM or DER files (.pem, .crt, .cer, .der, .key).',
+      title: 'Import a certificate',
+      hint: 'Authority certificate (CA): the authority is added. Already signed certificate (server, client…): it is filed among the issued certificates of its authority, which must be present or follow the certificate (chain). The private key, if given, must match the certificate. PEM or DER files (.pem, .crt, .cer, .der, .key).',
       noKeyHint:
-        'Without a private key, the authority is imported read-only: chain of trust, no issuing or signing. Import it again later with its key to enable it.',
+        'Without a private key, an authority is imported read-only (chain of trust, no issuing or signing) and an already signed certificate is filed without its key. Import them again later with their key to add it.',
       modes: {
         pem: 'Certificate and key',
         p12: 'PKCS#12 file'
       },
       p12Hint:
-        '.p12 / .pfx file holding the authority certificate and its private key (exports from Windows, TIA Portal, OpenSSL, Java…). Current (AES) and older (3DES, RC2) formats are accepted.',
+        '.p12 / .pfx file holding an authority certificate or an already signed certificate, and its private key (exports from Windows, TIA Portal, OpenSSL, Java…). Current (AES) and older (3DES, RC2) formats are accepted.',
       p12File: 'PKCS#12 file',
       p12None: 'No file chosen',
       p12Password: 'File password',
       p12Chain: 'Also import the other authorities of the file (chain), without their key',
-      certificate: 'Authority certificate',
+      certificate: 'Certificate (and its chain, optional)',
       privateKey: 'Private key (optional)',
       passphrase: 'Private key password (if encrypted)',
       pickFile: 'Open a file…',
       submit: 'Import',
       pick: {
-        certificate: 'Authority certificate',
+        certificate: 'Certificate',
         key: 'Private key',
         csr: 'Certificate signing request',
-        p12: 'PKCS#12 file of the authority'
+        p12: 'PKCS#12 file'
       }
     },
     issue: {
@@ -173,6 +173,9 @@ export default {
       expires: 'Expires',
       role: 'role {role}',
       fromCsr: 'signed request',
+      imported: 'imported',
+      importedNoKey: 'imported, without key',
+      import: 'Import',
       revokedOn: 'Revoked on {date}',
       details: 'Details',
       export: 'Export',
@@ -346,6 +349,9 @@ export default {
       notAuthority: 'This certificate is not an authority certificate (basic constraints CA missing)',
       keyMismatch: 'The private key does not match the certificate',
       alreadyImported: 'This authority is already present',
+      certificateAlreadyImported: 'This certificate is already present',
+      issuerUnknown:
+        'The issuing authority of this certificate ({issuer}) is missing: import it first, or append it to the certificate (chain)',
       noAuthorityKey:
         'This authority was imported without its private key: it cannot sign. Import it again with its key.',
       acme: {

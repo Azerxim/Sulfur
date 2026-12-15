@@ -31,7 +31,7 @@ export function validatePoint(def, memory) {
   if (!def.name?.trim()) throw new Error(t('s7.errors.emptyPointName'))
   let address
   try {
-    address = resolveAddress(def.address, def.dataType, def.length)
+    address = resolveAddress(def.address, def.dataType, def.length, def.count)
   } catch (err) {
     throw new Error(t('s7.errors.pointAddress', { name: def.name, message: err.message }), { cause: err })
   }

@@ -1,7 +1,11 @@
+import plus from './plus/en'
+
 export default {
   s7: {
+    // Textes de S7CommPlus (s7.plus.*).
+    ...plus,
     name: 'Siemens S7',
-    description: 'Simulated S7 PLC (S7comm) and S7 client (S7-300/400/1200/1500)',
+    description: 'Simulated S7 PLC and S7 client: S7comm (S7-300/400/1200/1500) and S7CommPlus (S7-1200/1500, TLS)',
     tabs: { server: 'PLC' },
     address: 'Address',
     stringLength: 'String length',
@@ -30,6 +34,16 @@ export default {
       copyright: 'Copyright'
     },
     server: {
+      plus: {
+        title: 'S7CommPlus (S7-1200 / S7-1500)',
+        enabled: 'Also serve S7CommPlus on this port (TLS 1.3, symbolic access)',
+        certificate: 'CPU certificate (SHA-256):',
+        hint: 'S7CommPlus clients (TIA Portal, HMIs, the Sulfur client) connect to the same port with the “SIMATIC-ROOT-HMI” or “-ES” TSAP, on the same blocks and values. Symbols: "<DB name>".<point name> for data blocks, <point name> for the I, Q and M areas; a dotted name creates a structure. A point whose name contains “[”, “]” or quotes is not served over S7CommPlus.',
+        passwordHint: 'The password gives full access; it is stored in clear text in the PLC configuration.'
+      },
+      optimized: 'Optimized',
+      optimizedHint: 'Optimized block: symbolic access only (S7CommPlus), refused over S7comm as on a real CPU',
+      countHint: 'Number of array elements (empty: single value); values separated by commas',
       title: 'Simulated PLC',
       running: 'Running · {count} connection(s)',
       host: 'Listening interface',
@@ -60,6 +74,7 @@ export default {
       cellTitle: '{offset} · {name} ({type}) = {value}'
     },
     activity: {
+      protocol: 'Protocol',
       clients: 'Connected clients ({count})',
       client: 'Client',
       requests: 'Requests',
@@ -71,6 +86,13 @@ export default {
       noEvent: 'No event'
     },
     client: {
+      protocolLocked: 'Protocol of the current connection: disconnect to change it',
+      protocolHints: {
+        s7comm:
+          'Absolute addresses (DB1.DBD0, MW10…): S7-300 / 400 / 1200 / 1500 with PUT/GET access, non-optimized DBs',
+        s7plus:
+          'Symbolic access ("Process".Temperature) over TLS 1.3: S7-1500 from firmware V2.9, S7-1200 from V4.5, no PUT/GET'
+      },
       connectedTo: 'Connected to {endpoint} · TSAP {tsap} · PDU {pdu}',
       host: 'PLC address',
       pduSize: 'Requested PDU',
@@ -129,6 +151,7 @@ export default {
       54786: 'Protection: operation not allowed (password or protection level)'
     },
     log: {
+      plusDisabled: 'S7CommPlus connection from {remote} refused: S7CommPlus is disabled',
       started: 'PLC started on {endpoint}',
       stopped: 'PLC stopped',
       connected: 'Connection from {remote}',
@@ -147,6 +170,7 @@ export default {
       }
     },
     errors: {
+      invalidCount: 'Number of array elements between 0 and {max}',
       invalidAddress: 'Invalid S7 address: {address} (examples: DB1.DBX0.0, DB1.DBW2, MW10, I0.1, QB0)',
       invalidBit: 'Invalid bit number (0 to 7): {address}',
       invalidDb: 'Invalid data block number (1 to 65535): {address}',

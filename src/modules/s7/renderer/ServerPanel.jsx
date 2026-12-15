@@ -19,9 +19,14 @@ import {
   DEFAULT_IDENTITY,
   DEFAULT_SERVER_CONFIG,
   DEFAULT_STRING_LENGTH,
+  MAX_ARRAY_COUNT,
+  MAX_STRING_LENGTH,
+  MAX_WSTRING_LENGTH,
   PDU_SIZES,
-  SIMULATIONS
+  SIMULATIONS,
+  STRING_TYPES
 } from '../shared/constants'
+import { PROTECTION_LEVELS } from '../shared/plus/constants'
 import { defaultType, parseAddress } from '../shared/address'
 import { isNumericType } from '../shared/codec'
 import { MAX_AREA_SIZE, validateMemory, validatePoint } from '../shared/memory'
@@ -78,7 +83,7 @@ function pointProblem(point, shape) {
 }
 
 function LiveValue({ point, value, onSet }) {
-  if (point.dataType === 'Bool') {
+  if (point.dataType === 'Bool' && !Number(point.count)) {
     return (
       <button
         onClick={() => onSet(!value)}
@@ -199,6 +204,17 @@ export default function ServerPanel({ instance, status }) {
 
   const cpuState = status.cpuState
   const identity = { ...DEFAULT_IDENTITY, ...config.identity }
+  const plus = {
+    enabled: true,
+    ...config.plus,
+    protection: { level: 'full', password: '', ...config.plus?.protection }
+  }
+  /** Réglages S7CommPlus : enregistrés, et appliqués en direct quand l'automate tourne. */
+  const updatePlus = (patch) => {
+    const next = { ...plus, ...patch, protection: { ...plus.protection, ...patch.protection } }
+    update({ plus: next })
+    if (running) live(() => api.setPlus(next))
+  }
 
   return (
     <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-2">
@@ -306,6 +322,59 @@ export default function ServerPanel({ instance, status }) {
         </div>
       </Card>
 
+      <Card
+        id="s7.server.plus"
+        title={t('s7.server.plus.title')}
+        className="shrink-0"
+        actions={
+          running && (
+            <StatusDot on={!!status.plus?.enabled} label={status.plus?.enabled ? 'TLS 1.3' : t('ui.stopped')} />
+          )
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <Checkbox
+            label={t('s7.server.plus.enabled')}
+            checked={plus.enabled !== false}
+            onChange={(e) => updatePlus({ enabled: e.target.checked })}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t('s7.plus.protection.level')}>
+              <Select
+                value={plus.protection.level}
+                disabled={plus.enabled === false}
+                onChange={(e) => updatePlus({ protection: { level: e.target.value } })}
+              >
+                {Object.keys(PROTECTION_LEVELS).map((level) => (
+                  <option key={level} value={level}>
+                    {t(`s7.plus.protection.levels.${level}`)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t('s7.plus.protection.password')}>
+              <CommitInput
+                type="password"
+                value={plus.protection.password}
+                placeholder={t('s7.plus.protection.noPassword')}
+                disabled={plus.enabled === false}
+                onCommit={(password) => updatePlus({ protection: { password } })}
+              />
+            </Field>
+          </div>
+          {status.plus?.certificate && (
+            <p className="text-xs text-slate-400">
+              {t('s7.server.plus.certificate')}{' '}
+              <span className="font-mono break-all text-slate-300 select-text">
+                {status.plus.certificate.thumbprint}
+              </span>
+            </p>
+          )}
+          <p className="text-xs text-slate-500">{t('s7.server.plus.hint')}</p>
+          <p className="text-xs text-slate-500">{t('s7.server.plus.passwordHint')}</p>
+        </div>
+      </Card>
+
       <Card id="s7.server.memory" title={t('s7.server.memory')} className="shrink-0">
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-3 gap-3">
@@ -328,6 +397,9 @@ export default function ServerPanel({ instance, status }) {
                 <th className="w-32 pb-2 font-medium">{t('s7.server.dbNumber')}</th>
                 <th className="pb-2 font-medium">{t('ui.name')}</th>
                 <th className="w-40 pb-2 font-medium">{t('s7.server.dbSize')}</th>
+                <th className="w-28 pb-2 font-medium" title={t('s7.server.optimizedHint')}>
+                  {t('s7.server.optimized')}
+                </th>
                 <th className="w-10" />
               </tr>
             </thead>
@@ -361,6 +433,14 @@ export default function ServerPanel({ instance, status }) {
                       value={db.size}
                       disabled={running}
                       onChange={(e) => updateDb(i, { size: Number(e.target.value) })}
+                    />
+                  </td>
+                  <td className="py-1.5 pr-3">
+                    <Checkbox
+                      title={t('s7.server.optimizedHint')}
+                      checked={!!db.optimized}
+                      disabled={running}
+                      onChange={(e) => updateDb(i, { optimized: e.target.checked })}
                     />
                   </td>
                   <td className="py-1.5 text-right">
@@ -466,15 +546,26 @@ export default function ServerPanel({ instance, status }) {
                               </option>
                             ))}
                           </Select>
-                          {p.dataType === 'String' && (
+                          {STRING_TYPES.includes(p.dataType) ? (
                             <Input
                               type="number"
                               min={1}
-                              max={254}
+                              max={p.dataType === 'WString' ? MAX_WSTRING_LENGTH : MAX_STRING_LENGTH}
                               className="w-20"
                               title={t('s7.stringLength')}
                               value={p.length ?? DEFAULT_STRING_LENGTH}
                               onChange={(e) => updatePoint(p.id, { length: Number(e.target.value) })}
+                            />
+                          ) : (
+                            <Input
+                              type="number"
+                              min={0}
+                              max={MAX_ARRAY_COUNT}
+                              className="w-20"
+                              title={t('s7.server.countHint')}
+                              placeholder="[ ]"
+                              value={Number(p.count) || ''}
+                              onChange={(e) => updatePoint(p.id, { count: Number(e.target.value) || 0 })}
                             />
                           )}
                         </div>
@@ -494,7 +585,7 @@ export default function ServerPanel({ instance, status }) {
                         <Select
                           className="min-w-28"
                           value={p.simulation ?? 'none'}
-                          disabled={!isNumericType(p.dataType)}
+                          disabled={!isNumericType(p.dataType) || !!Number(p.count)}
                           onChange={(e) => updatePoint(p.id, { simulation: e.target.value })}
                         >
                           {SIMULATIONS.map((s) => (

@@ -22,6 +22,15 @@ export const packageDirs = (entries) =>
   entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).sort((a, b) => a.name.localeCompare(b.name))
 
 /**
+ * Modules externes désormais intégrés à Sulfur : identifiant → module qui les remplace et version de
+ * Sulfur qui les intègre. Leur paquet, s'il est encore installé, est écarté avant tout code (il
+ * doublerait les fonctions du module intégré).
+ */
+export const SUPERSEDED_MODULES = {
+  's7-enhanced': { module: 'Siemens S7', version: '0.8' }
+}
+
+/**
  * Paquets de modules externes installés dans `dir` (un dossier par paquet, voir `package.js` du
  * SDK ; les dossiers cachés, comme une installation en cours, sont ignorés). Le descripteur module.json de chaque paquet est vérifié avant tout code : manifeste,
  * fichiers, compatibilité et identifiant libre (`loadedIds` : modules intégrés). La partie main du
@@ -48,6 +57,11 @@ export async function loadModulePackages(dir, { appVersion, loadedIds = [], impo
       descriptor = JSON.parse(await fs.readFile(path.join(packageDir, MODULE_PACKAGE_FILE), 'utf8'))
     } catch (err) {
       reject(null, 'unreadable', { file: MODULE_PACKAGE_FILE, message: err.message })
+      continue
+    }
+    const superseded = SUPERSEDED_MODULES[descriptor?.id]
+    if (superseded) {
+      reject(descriptor, 'superseded', superseded)
       continue
     }
     const manifest = packageManifest(descriptor)

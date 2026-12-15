@@ -3,8 +3,9 @@ import { simulate } from '@azerxim/sulfur-sdk'
 import { AREAS, AREA_BY_CODE, DEFAULT_IDENTITY, PDU_SIZES, RETURN_CODES } from '../shared/constants'
 import { formatAddress } from '../shared/address'
 import { validateMemory, validatePoint } from '../shared/memory'
-import { decodeValue, encodeValue, isNumericType, parseInput, toBoolean } from '../shared/codec'
+import { defaultValue, isNumericType, parseInput, parseValue, readPoint, writePointValue } from '../shared/codec'
 import { t } from '../shared/i18n'
+import { PlusEndpoint, isPlusTsap, plusSettings } from './plus/endpoint'
 import {
   COTP_TYPES,
   FUNCTIONS,
@@ -24,7 +25,8 @@ import {
   readResponseData,
   s7Pdu,
   setupParams,
-  szlResponse
+  szlResponse,
+  tpkt
 } from './protocol'
 
 const VALUES_EMIT_INTERVAL = 250
@@ -50,7 +52,10 @@ function fixedText(text, length, fill = 0x20) {
 }
 
 /**
- * Automate S7 simulé (S7comm sur ISO-on-TCP).
+ * Automate S7 simulé : S7comm sur ISO-on-TCP et, sur le même port, S7CommPlus (TLS 1.3, accès
+ * symbolique) comme une S7-1500 : une demande dont le TSAP distant est un texte (« SIMATIC-ROOT-… »)
+ * est confiée au traitement S7CommPlus (voir plus/endpoint.js), qui sert les mêmes blocs et valeurs.
+ * Un bloc de données « optimisé » n'est accessible qu'en S7CommPlus.
  *
  * Mémoire : entrées (I), sorties (Q), mémentos (M) et blocs de données configurés. Les points
  * simulés écrivent leur valeur dans cette mémoire ; les écritures des clients mettent à jour les
@@ -74,10 +79,20 @@ export class S7Server {
   faults = []
   valuesDirty = false
 
-  constructor({ onStatus = () => {}, onValues = () => {}, onLog = () => {} } = {}) {
+  /**
+   * `certificate()` : certificat TLS de la CPU { cert, key, info } pour S7CommPlus (sans lui, seul
+   * S7comm est servi).
+   */
+  constructor({ onStatus = () => {}, onValues = () => {}, onLog = () => {}, certificate = null } = {}) {
     this.onStatus = onStatus
     this.onValues = onValues
     this.onLog = onLog
+    this.plus = certificate ? new PlusEndpoint(this, certificate) : null
+  }
+
+  /** S7CommPlus servi par cet automate (certificat disponible, activé dans les réglages). */
+  plusActive() {
+    return !!this.plus && !!this.server && plusSettings(this.config).enabled
   }
 
   status() {
@@ -86,14 +101,25 @@ export class S7Server {
       endpoint: this.server ? `${this.config.host}:${this.config.port}` : null,
       config: this.config,
       cpuState: this.server ? this.cpuState : null,
-      connections: [...this.sessions.values()].map((s) => ({
-        id: s.id,
-        remote: s.remote,
-        since: s.since,
-        tsap: s.tsap,
-        pduSize: s.pduSize,
-        requests: s.requests
-      }))
+      plus: this.server
+        ? {
+            enabled: this.plusActive(),
+            available: !!this.plus,
+            certificate: this.plusActive() ? this.plus.certificateInfo() : null
+          }
+        : null,
+      connections: [
+        ...[...this.sessions.values()].map((s) => ({
+          id: s.id,
+          protocol: 'S7comm',
+          remote: s.remote,
+          since: s.since,
+          tsap: s.tsap,
+          pduSize: s.pduSize,
+          requests: s.requests
+        })),
+        ...(this.plusActive() ? this.plus.connections() : [])
+      ]
     }
   }
 
@@ -154,6 +180,8 @@ export class S7Server {
       entry.value = this.coerce(entry.def, entry.def.initialValue)
       this.writePoint(entry)
     }
+    this.optimized = new Set((config.dbs ?? []).filter((db) => db.optimized).map((db) => Number(db.number)))
+    if (this.plus && plusSettings(config).enabled) await this.plus.start()
     this.t0 = Date.now()
     this.startSimulation()
     this.emitTimer = setInterval(() => {
@@ -172,6 +200,7 @@ export class S7Server {
     clearInterval(this.emitTimer)
     for (const s of this.sessions.values()) s.socket.destroy()
     this.sessions.clear()
+    this.plus?.stop()
     const server = this.server
     this.server = null
     await new Promise((resolve) => server.close(() => resolve()))
@@ -205,9 +234,13 @@ export class S7Server {
     this.sessions.set(session.id, session)
     socket.setNoDelay(true)
     const reader = new FrameReader()
+    session.reader = reader
     socket.on('data', (chunk) => {
       try {
-        for (const frame of reader.push(chunk)) this.onFrame(session, frame)
+        for (const frame of reader.push(chunk)) {
+          this.onFrame(session, frame)
+          if (session.handedOver) break
+        }
       } catch (err) {
         this.log('warn', t('s7.log.invalidFrame', { remote: session.remote, message: err.message }))
         socket.destroy()
@@ -236,6 +269,7 @@ export class S7Server {
     if (cotp.type === COTP_TYPES.CR) {
       const local = cotp.params[0xc1]
       const remote = cotp.params[0xc2]
+      if (isPlusTsap(remote)) return this.handOver(session, frame)
       session.tsap = {
         local: local?.length === 2 ? formatTsap(local.readUInt16BE(0)) : '—',
         remote: remote?.length === 2 ? formatTsap(remote.readUInt16BE(0)) : '—'
@@ -277,10 +311,28 @@ export class S7Server {
     }
   }
 
-  /** Mémoire d'une zone (Buffer), ou null si elle n'existe pas. */
+  /**
+   * Connexion S7CommPlus (TSAP distant « SIMATIC-… ») : confiée au traitement S7CommPlus, qui
+   * relit la demande de connexion ; refusée s'il n'est pas activé.
+   */
+  handOver(session, frame) {
+    const { socket } = session
+    session.handedOver = true
+    this.sessions.delete(session.id)
+    if (!this.plusActive()) {
+      this.log('warn', t('s7.log.plusDisabled', { remote: session.remote }))
+      socket.destroy()
+      return
+    }
+    socket.removeAllListeners('data')
+    socket.removeAllListeners('close')
+    this.plus.accept(socket, Buffer.concat([tpkt(frame), session.reader.buffer]))
+  }
+
+  /** Mémoire d'une zone (Buffer), ou null si elle n'existe pas (bloc optimisé : S7CommPlus seulement). */
   area(areaCode, db) {
     const area = AREA_BY_CODE[areaCode]
-    if (area === 'DB') return this.memory.dbs.get(db) ?? null
+    if (area === 'DB') return this.optimized?.has(db) ? null : (this.memory.dbs.get(db) ?? null)
     return area ? this.memory[area] : null
   }
 
@@ -450,11 +502,13 @@ export class S7Server {
 
   // --- Points et mémoire --------------------------------------------------------------------
 
+  /** Valeur initiale d'un point (tableau compris), ou valeur par défaut si elle est invalide. */
   coerce(def, raw) {
+    const count = Number(def.count) || 0
     try {
-      return parseInput(raw ?? (def.dataType === 'Bool' ? false : isNumericType(def.dataType) ? 0 : ''), def.dataType)
+      return parseValue(raw ?? (count ? '' : defaultValue(def.dataType)), def.dataType, count)
     } catch {
-      return def.dataType === 'Bool' ? false : isNumericType(def.dataType) ? 0 : ''
+      return parseValue('', def.dataType, count)
     }
   }
 
@@ -463,12 +517,7 @@ export class S7Server {
     const { address } = entry
     const mem = address.area === 'DB' ? this.memory.dbs.get(address.db) : this.memory[address.area]
     if (!mem) return
-    if (address.dataType === 'Bool') {
-      if (toBoolean(entry.value)) mem[address.offset] |= 1 << address.bit
-      else mem[address.offset] &= ~(1 << address.bit)
-    } else {
-      Buffer.from(encodeValue(entry.value, address.dataType, address.length)).copy(mem, address.offset)
-    }
+    writePointValue(mem, address, entry.value)
     this.valuesDirty = true
   }
 
@@ -479,10 +528,7 @@ export class S7Server {
       if (a.area !== area || (area === 'DB' && a.db !== db)) continue
       if (a.offset >= offset + size || offset >= a.offset + a.size) continue
       const mem = area === 'DB' ? this.memory.dbs.get(db) : this.memory[area]
-      entry.value = decodeValue(mem.subarray(a.offset, a.offset + a.size), a.dataType, {
-        bit: a.bit ?? 0,
-        length: a.length
-      })
+      entry.value = readPoint(mem, a)
       this.valuesDirty = true
     }
   }
@@ -509,6 +555,7 @@ export class S7Server {
       points: previous ? this.config.points.map((p) => (p.id === def.id ? def : p)) : [...this.config.points, def]
     }
     this.writePoint(entry)
+    this.refreshPlus()
     return this.status()
   }
 
@@ -517,6 +564,7 @@ export class S7Server {
     this.points.delete(id)
     this.config = { ...this.config, points: this.config.points.filter((p) => p.id !== id) }
     this.valuesDirty = true
+    this.refreshPlus()
     return this.status()
   }
 
@@ -524,7 +572,7 @@ export class S7Server {
     this.requireRunning()
     const entry = this.points.get(id)
     if (!entry) throw new Error(t('s7.errors.unknownPoint'))
-    entry.value = parseInput(raw, entry.def.dataType)
+    entry.value = parseValue(raw, entry.def.dataType, entry.address.count)
     // Envoi groupé à l'interface (voir emitTimer) : un flux peut écrire des centaines de fois par seconde.
     this.writePoint(entry)
     return entry.value
@@ -555,8 +603,43 @@ export class S7Server {
   setReadOnly(readOnly) {
     this.requireRunning()
     this.config = { ...this.config, readOnly: !!readOnly }
+    this.refreshPlus()
     this.onStatus(this.status())
     return this.status()
+  }
+
+  /**
+   * Réglages S7CommPlus modifiés pendant que l'automate tourne : activation, niveau de protection
+   * et mot de passe. Désactivé : les connexions S7CommPlus ouvertes sont fermées.
+   */
+  async setPlus(settings) {
+    this.requireRunning()
+    const wasActive = this.plusActive()
+    const next = {
+      ...this.config.plus,
+      ...settings,
+      protection: { ...this.config.plus?.protection, ...settings?.protection }
+    }
+    this.config = { ...this.config, plus: next }
+    const { enabled } = plusSettings(this.config)
+    if (this.plus && enabled && !wasActive) await this.plus.start()
+    else if (this.plus && !enabled && wasActive) this.plus.stop()
+    this.refreshPlus()
+    this.onStatus(this.status())
+    return this.status()
+  }
+
+  /** Programme symbolique et réglages S7CommPlus remis à jour (points, protection, écriture). */
+  refreshPlus() {
+    if (this.plusActive()) this.plus.configure()
+  }
+
+  /** Valeur d'un point écrite par S7CommPlus (déjà convertie) : mémoire mise à jour. */
+  setPointValue(id, value) {
+    const entry = this.points.get(id)
+    if (!entry) return
+    entry.value = value
+    this.writePoint(entry)
   }
 
   /** Mémoire brute (explorateur) : `count` octets à partir de `start`. */
@@ -596,6 +679,7 @@ export class S7Server {
     this.faults = faults
     if (this.server && !wasCut && this.fault('cut')) {
       for (const s of this.sessions.values()) s.socket.destroy()
+      this.plus?.closeAll()
       this.log('warn', t('s7.log.faultCutAll'))
     }
   }
@@ -608,7 +692,9 @@ export class S7Server {
       const elapsed = Date.now() - this.t0
       for (const entry of this.points.values()) {
         const { def } = entry
-        if (!def.simulation || def.simulation === 'none' || !isNumericType(def.dataType)) continue
+        // Tableaux : non simulés (valeurs fixées par les clients, les flux ou la saisie).
+        if (!def.simulation || def.simulation === 'none' || !isNumericType(def.dataType) || entry.address.count)
+          continue
         if (this.fault('freeze', def.id)) continue
         const variable = { ...def, min: Number(def.min), max: Number(def.max), period: Number(def.period) || 1000 }
         let v = simulate(

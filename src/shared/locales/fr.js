@@ -91,7 +91,9 @@ export default {
       activateFailed: 'le module n’a pas pu démarrer : {message}',
       rendererFailed: 'l’interface du module n’a pas pu être chargée : {message}',
       archive: 'archive invalide : {message}',
-      missingFile: 'fichier « {file} » absent du paquet'
+      missingFile: 'fichier « {file} » absent du paquet',
+      superseded:
+        'intégré au module {module} depuis Sulfur {version} : ce paquet n’est plus chargé, vous pouvez le désinstaller'
     }
   },
   logs: {

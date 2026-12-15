@@ -123,14 +123,87 @@ describe('Import PKCS#12', () => {
     expect(await byName('Test EC Root')).toMatchObject({ id: ec.id, hasKey: true })
   })
 
-  it('refuse un certificat final et un mot de passe faux', async () => {
+  it('refuse un certificat final sans son autorité et un mot de passe faux', async () => {
     expect(await errorOf(store.importPkcs12({ data: await base64('leaf.p12'), password: 'sulfur' }))).toMatch(
-      /not an authority/
+      /issuing authority .*Test Root CA.* is missing/
     )
     expect(await errorOf(store.importPkcs12({ data: await base64('modern.p12'), password: 'x' }))).toBe(
       'Wrong PKCS#12 file password'
     )
     expect(await store.list()).toEqual([])
+  })
+})
+
+describe('Import d’un certificat déjà signé', () => {
+  const leafParams = { profile: 'server', commonName: 'hmi.local', dns: 'hmi.local', validityDays: 30 }
+
+  it('range un certificat final PKCS#12 sous son autorité, avec sa clé', async () => {
+    const rootId = await store.importAuthority({
+      certificate: await fs.readFile(path.join(FIXTURES, 'root.crt'), 'utf8')
+    })
+    const result = await store.importPkcs12({ data: await base64('leaf.p12'), password: 'sulfur' })
+    expect(result).toMatchObject({ id: rootId, chain: 0 })
+    const [entry] = (await byName('Test Root CA')).issued
+    expect(entry).toMatchObject({ serial: result.serial, hasKey: true, source: 'import' })
+    expect(entry.certificate.commonName).toBe('leaf')
+    // Certificat et clé réexportables ensemble.
+    const p12 = await store.exportFile(rootId, result.serial, 'p12', { password: 'x' })
+    expect(readPkcs12(p12.data, 'x').keys).toHaveLength(1)
+    expect(await errorOf(store.importPkcs12({ data: await base64('leaf.p12'), password: 'sulfur' }))).toMatch(
+      /already present/
+    )
+  })
+
+  it('importe un certificat PEM sans clé, puis lui ajoute sa clé', async () => {
+    const id = await store.createAuthority({ commonName: 'Atelier', validityDays: 365, keyAlgorithm: 'ecdsa-p256' })
+    const { certPem, keyPem } = await store.ephemeralCertificate(id, { ...leafParams, keyAlgorithm: 'ecdsa-p256' })
+    expect(await store.importAuthority({ certificate: certPem })).toBe(id)
+    let [entry] = (await store.list())[0].issued
+    expect(entry).toMatchObject({ hasKey: false, source: 'import', profile: 'server' })
+    expect(await errorOf(store.importAuthority({ certificate: certPem }))).toMatch(/already present/)
+
+    expect(await store.importAuthority({ certificate: certPem, privateKey: keyPem })).toBe(id)
+    ;[entry] = (await store.list())[0].issued
+    expect(entry).toMatchObject({ hasKey: true, source: 'import' })
+    // Révocable : il figure dans la CRL de l'autorité.
+    await store.revoke(id, entry.serial, 'superseded')
+    expect((await store.writeCrl(id)).entries.map((e) => e.serialNumber.toLowerCase())).toEqual([entry.serial])
+  })
+
+  it('importe la chaîne jointe au certificat et refuse une autorité homonyme', async () => {
+    const id = await store.createAuthority({ commonName: 'Atelier', validityDays: 365, keyAlgorithm: 'ecdsa-p256' })
+    const { certPem, chain } = await store.ephemeralCertificate(id, { ...leafParams, keyAlgorithm: 'ecdsa-p256' })
+
+    // Autre poste : autorité absente, jointe au certificat.
+    const otherTmp = await tempDir('ca-import-other')
+    try {
+      const other = new CertificateAuthorities(otherTmp.dir)
+      const otherId = await other.importAuthority({ certificate: [certPem, ...chain].join('\n') })
+      const [authority] = await other.list()
+      expect(authority).toMatchObject({ id: otherId, hasKey: false, imported: true })
+      expect(authority.issued).toHaveLength(1)
+
+      // Autorité de même nom mais d'une autre clé : la signature ne correspond pas.
+      const thirdTmp = await tempDir('ca-import-third')
+      try {
+        const third = new CertificateAuthorities(thirdTmp.dir)
+        await third.createAuthority({ commonName: 'Atelier', validityDays: 365, keyAlgorithm: 'ecdsa-p256' })
+        expect(await errorOf(third.importAuthority({ certificate: certPem }))).toMatch(/is missing/)
+      } finally {
+        await thirdTmp.cleanup()
+      }
+    } finally {
+      await otherTmp.cleanup()
+    }
+  })
+
+  it('refuse une clé qui ne correspond pas', async () => {
+    const id = await store.createAuthority({ commonName: 'Atelier', validityDays: 365, keyAlgorithm: 'ecdsa-p256' })
+    const a = await store.ephemeralCertificate(id, { ...leafParams, keyAlgorithm: 'ecdsa-p256' })
+    const b = await store.ephemeralCertificate(id, { ...leafParams, keyAlgorithm: 'ecdsa-p256' })
+    expect(await errorOf(store.importAuthority({ certificate: a.certPem, privateKey: b.keyPem }))).toMatch(
+      /does not match/
+    )
   })
 })
 

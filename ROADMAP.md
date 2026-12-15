@@ -39,7 +39,7 @@ Make what exists reliable before adding features.
   - [X] Foundation (SDK, activity, simulator, trends, configuration migration) and the Modbus module.
   - [X] Other protocol modules: OPC UA, HTTP, NTP, Siemens S7, MQTT, SNMP, Syslog, DNS, DHCP,
     LDAP / RADIUS, TFTP, FTP / SFTP, CoAP / LwM2M.
-  - [X] Additional module Siemens S7 Enhanced (requires SDK 1.2).
+  - [X] S7CommPlus (formerly the additional module Siemens S7 Enhanced), built into the Siemens S7 module.
 
 ## Simulation features
 
@@ -70,7 +70,7 @@ Sulfur, without any approval or signature. Unmarked modules are standard.
 | Type                                    | Modules                                                                                                         |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | **Standard** (built in)                 | OPC UA, Modbus (TCP, RTU, ASCII), HTTP / REST, NTP, MQTT, SNMP, Syslog, DNS, LDAP / RADIUS, FTP / SFTP, TFTP, TCP / UDP proxy, DHCP, CoAP / LwM2M, Siemens S7, PLCSim Advanced, Certificate authority, Network explorer, Serial terminal, Simulator, Trends |
-| **Additional** (separate packages)      | Siemens S7 Enhanced, Sparkplug B, EtherNet/IP (CIP), BACnet/IP, OPC UA PubSub, Mitsubishi MC / SLMP, Omron FINS, Beckhoff ADS, KNX/IP, PROFINET DCP, IEC 60870-5-104, DNP3, IEC 61850, DLMS/COSEM, M-Bus, PTP |
+| **Additional** (separate packages)      | Sparkplug B, EtherNet/IP (CIP), BACnet/IP, OPC UA PubSub, Mitsubishi MC / SLMP, Omron FINS, Beckhoff ADS, KNX/IP, PROFINET DCP, IEC 60870-5-104, DNP3, IEC 61850, DLMS/COSEM, M-Bus, PTP |
 
 Structure to set up before the first additional module:
 
@@ -136,7 +136,8 @@ Cross-cutting tools that serve every module and make it easier to set up a test 
 
 - [X] **Certificate authority**: root and intermediate authorities (ECDSA, RSA), import of an
   existing authority (certificate and key, certificate only as read-only, current or older PKCS#12
-  file), issuance by profile (TLS server / client, OPC UA application, Modbus/TCP
+  file), import of an already signed certificate (filed under its issuing authority, with or
+  without its key), issuance by profile (TLS server / client, OPC UA application, Modbus/TCP
   Security with role), CSR signing, revocation and CRL, PEM / DER / chain / PKCS#12 export, without
   going through OpenSSL; ACME: client (external signers such as Let's Encrypt or step-ca, HTTP-01 /
   DNS-01 challenges, renewal, revocation) and server (Certbot and compatible devices get their
@@ -230,13 +231,15 @@ Simpler protocols, quick to deliver, useful to supervise and integrate equipment
   - [ ] Automatic reconnection of the PowerShell bridge after an unexpected stop (increasing delay
     between attempts)
   - [ ] Reads split into batches for tables of several thousand tags
-- [X] **Siemens S7 Enhanced** *(additional)*: S7CommPlus protocol of the S7-1500 (firmware V2.9 and
-  later) and S7-1200 (V4.5 and later) over TLS 1.3: symbolic access to optimized data blocks and PLC
-  tags (no PUT / GET to enable), browsing of the blocks, structures and arrays, password
-  authentication, CPU certificate pinning, RUN / STOP, monitoring published as points; simulated
-  PLC (optimized blocks, I / Q / M areas, generators, protection levels, simulator faults).
-  S7CommPlus tab of the Siemens S7 module page (module extensions), any number of simulated PLCs
-  and clients (version 0.2, SDK 1.2)
+- [X] **Siemens S7: S7CommPlus** (formerly the additional module Siemens S7 Enhanced, built into
+  the Siemens S7 module in Sulfur 0.8): protocol of the S7-1500 (firmware V2.9 and later) and
+  S7-1200 (V4.5 and later) over TLS 1.3. One simulated CPU, two protocols: S7comm and S7CommPlus on
+  the same port, on the same blocks and values (symbolic access to points, optimized blocks kept for
+  S7CommPlus, protection levels and password, shared RUN / STOP and faults). S7 client with a
+  protocol choice: symbolic access without PUT / GET, browsing of blocks, structures and arrays,
+  authentication, pinnable certificate, monitoring published as points. Types shared by both
+  protocols (LInt, ULInt, LWord, WChar, WString, Time, LTime, Date, Time_Of_Day) and arrays; import
+  of the Siemens S7 Enhanced settings
   - [ ] tests with a real CPU and PLCSim Advanced
   - [ ] subscriptions instead of periodic polling, alarms
   - [ ] DTL, Date_And_Time, LDT, LTOD, S5Time types, multi-dimension arrays, arrays of structures

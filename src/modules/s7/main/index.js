@@ -1,10 +1,14 @@
 import { instanceSection, migrateToInstances, withDefaults } from '@azerxim/sulfur-sdk'
-import { defineInstances } from '@azerxim/sulfur-sdk/main'
+import { defineInstances, ensureCertificate } from '@azerxim/sulfur-sdk/main'
+import fs from 'fs'
+import path from 'path'
+import { importEnhanced } from './importEnhanced'
 import { DEFAULT_CLIENT_CONFIG, DEFAULT_SERVER_CONFIG, S7_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { t } from '../shared/i18n'
 import { S7Server } from './server'
-import { S7Client } from './client'
+import { S7ClientHost } from './clientHost'
+import { DEFAULT_CLIENT_CONFIG as DEFAULT_PLUS_CLIENT_CONFIG } from '../shared/plus/constants'
 import { createPointsApi } from './points'
 
 /** Instances uniques d'une version antérieure, converties en instances (« Serveur 1 »…). */
@@ -17,6 +21,23 @@ const migrateConfig = (config) =>
 let instances = null
 
 /**
+ * Reprise, une seule fois, des réglages du module externe « Siemens S7 Enhanced » (S7CommPlus),
+ * désormais intégré : `<userData>/modules/s7-enhanced/config.json`, voir importEnhanced.js.
+ */
+function importEnhancedSettings(ctx) {
+  let old
+  try {
+    old = JSON.parse(fs.readFileSync(path.join(ctx.dataDir, '..', 's7-enhanced', 'config.json'), 'utf8'))
+  } catch {
+    return
+  }
+  const result = importEnhanced(old, ctx.config())
+  if (!result) return
+  for (const [section, value] of Object.entries(result.sections)) ctx.setConfig(section, value)
+  ctx.logger.info(t('s7.plus.imported', result.summary))
+}
+
+/**
  * Partie "main" du module Siemens S7 : automates simulés et clients en nombre libre (aucun par défaut, voir
  * `defineInstances` du SDK). Canaux : `s7:instances:*`, `s7:server:*` et `s7:client:*` (identifiant de l'instance en
  * premier argument).
@@ -27,11 +48,17 @@ export const s7MainModule = {
   migrateConfig,
 
   activate(ctx) {
+    importEnhancedSettings(ctx)
+
+    // Certificat TLS des CPU simulées (S7CommPlus), conservé dans le dossier de données du module.
+    const certificate = () => ensureCertificate(path.join(ctx.dataDir, 'pki'), 'Sulfur S7-1500')
+
     instances = defineInstances(ctx, {
       server: {
         label: () => t('s7.tabs.server'),
         create: (_instance, { emit }) =>
           new S7Server({
+            certificate,
             onStatus: (status) => emit('status', status),
             onValues: (values) => emit('values', values),
             onLog: (entry) => emit('log', entry)
@@ -43,20 +70,30 @@ export const s7MainModule = {
       },
       client: {
         label: () => t('ui.client'),
-        // Surveillances enregistrées par client (section `watches:<id>`), restaurées au démarrage.
+        // Client à deux protocoles (voir clientHost.js). Surveillances enregistrées par client et par
+        // protocole (sections `watches:<id>` et `plusWatches:<id>`), restaurées au démarrage.
         create(instance, { emit }) {
-          const section = instanceSection('watches', instance.id)
-          const client = new S7Client({
+          const watches = instanceSection('watches', instance.id)
+          const plusWatches = instanceSection('plusWatches', instance.id)
+          const client = new S7ClientHost({
             onStatus: (status) => emit('status', status),
             onData: (data) => emit('data', data),
-            onWatches: (watches) => ctx.setConfig(section, watches)
+            onPlusData: (data) => emit('plusData', data),
+            onWatches: (list) => ctx.setConfig(watches, list),
+            onPlusWatches: (list) => ctx.setConfig(plusWatches, list)
           })
-          client.restoreWatches(ctx.config()[section])
+          client.classic.restoreWatches(ctx.config()[watches])
+          client.plus.restoreWatches(ctx.config()[plusWatches])
           return client
         },
         busy: (client) => client.status().connected,
         dispose: (client) => client.disconnect(),
-        start: (client, saved) => client.connect(withDefaults(DEFAULT_CLIENT_CONFIG, saved())),
+        // Protocole enregistré (section `clientProtocol:<id>`). Le mot de passe d'une CPU S7CommPlus
+        // n'étant jamais enregistré, seule une CPU sans mot de passe s'ouvre ainsi.
+        start: (client, saved) =>
+          saved('clientProtocol') === 's7plus'
+            ? client.connectPlus(withDefaults(DEFAULT_PLUS_CLIENT_CONFIG, saved('plusClient')))
+            : client.connect(withDefaults(DEFAULT_CLIENT_CONFIG, saved())),
         stop: (client) => client.disconnect()
       }
     })
@@ -73,6 +110,7 @@ export const s7MainModule = {
     instances.handle('server', 'setCpuState', (server, state) => server.setCpuState(state))
     instances.handle('server', 'setUpdateRate', (server, rate) => server.setUpdateRate(rate))
     instances.handle('server', 'setReadOnly', (server, readOnly) => server.setReadOnly(readOnly))
+    instances.handle('server', 'setPlus', (server, settings) => server.setPlus(settings))
     instances.handle('server', 'memory', (server, area, db, start, count) => server.readMemory(area, db, start, count))
     instances.handle('server', 'writeMemory', (server, area, db, offset, value) =>
       server.writeMemory(area, db, offset, value)
@@ -80,26 +118,39 @@ export const s7MainModule = {
     instances.handle('client', 'connect', (client, config) => client.connect(config))
     instances.handle('client', 'disconnect', (client) => client.disconnect())
     instances.handle('client', 'readValue', (client, address, dataType, length) =>
-      client.readValue(address, dataType, length)
+      client.classic.readValue(address, dataType, length)
     )
     instances.handle('client', 'writeValue', (client, address, dataType, value, length) =>
-      client.writeValue(address, dataType, value, length)
+      client.classic.writeValue(address, dataType, value, length)
     )
-    instances.handle('client', 'readArea', (client, area, db, start, count) => client.readArea(area, db, start, count))
+    instances.handle('client', 'readArea', (client, area, db, start, count) =>
+      client.classic.readArea(area, db, start, count)
+    )
     instances.handle('client', 'writeArea', (client, area, db, start, bytes) =>
-      client.writeArea(area, db, start, bytes)
+      client.classic.writeArea(area, db, start, bytes)
     )
     instances.handle('client', 'identify', async (client) => {
-      const identity = await client.readIdentity()
-      await client.readCpuState().catch(() => null)
+      const identity = await client.classic.readIdentity()
+      await client.classic.readCpuState().catch(() => null)
       return identity
     })
-    instances.handle('client', 'cpuState', (client) => client.readCpuState())
-    instances.handle('client', 'stopCpu', (client) => client.stopCpu())
-    instances.handle('client', 'startCpu', (client, mode) => client.startCpu(mode))
-    instances.handle('client', 'addWatch', (client, item) => client.addWatch(item))
-    instances.handle('client', 'removeWatch', (client, id) => client.removeWatch(id))
-    instances.handle('client', 'setPollInterval', (client, ms) => client.setPollInterval(ms))
+    instances.handle('client', 'cpuState', (client) => client.classic.readCpuState())
+    instances.handle('client', 'stopCpu', (client) => client.classic.stopCpu())
+    instances.handle('client', 'startCpu', (client, mode) => client.classic.startCpu(mode))
+    instances.handle('client', 'addWatch', (client, item) => client.classic.addWatch(item))
+    instances.handle('client', 'removeWatch', (client, id) => client.classic.removeWatch(id))
+    instances.handle('client', 'setPollInterval', (client, ms) => client.classic.setPollInterval(ms))
+    // S7CommPlus : canaux `client:plus*` (mêmes actions que le client S7CommPlus).
+    instances.handle('client', 'plusConnect', (client, config) => client.connectPlus(config))
+    instances.handle('client', 'plusBrowse', (client, refresh) => client.plus.browse({ refresh }))
+    instances.handle('client', 'plusMembers', (client, tiRid) => client.plus.members(tiRid))
+    instances.handle('client', 'plusReadValue', (client, symbol) => client.plus.readValue(symbol))
+    instances.handle('client', 'plusWriteValue', (client, symbol, value) => client.plus.writeValue(symbol, value))
+    instances.handle('client', 'plusCpuState', (client) => client.plus.readCpuState())
+    instances.handle('client', 'plusSetCpuState', (client, state) => client.plus.setCpuState(state))
+    instances.handle('client', 'plusAddWatch', (client, item) => client.plus.addWatch(item))
+    instances.handle('client', 'plusRemoveWatch', (client, id) => client.plus.removeWatch(id))
+    instances.handle('client', 'plusSetPollInterval', (client, ms) => client.plus.setPollInterval(ms))
   },
 
   /** Au moins un automate simulé démarré ou un client connecté. */

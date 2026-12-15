@@ -20,8 +20,7 @@ application (hôte des modules, Paramètres, modules intégrés) est dans la
   pour les modules antérieurs.
 - [x] **Extensions de modules** : un module ajoute un onglet à la page d'un autre module, pour
   qu'un module additionnel complète un module standard au lieu d'avoir sa propre page (onglet
-  S7CommPlus du module Siemens S7 apporté par Siemens S7 Enhanced, onglet PubSub du module
-  OPC UA…).
+  PubSub du module OPC UA…).
   - `RendererModule.extensions` (facultatif) : `[{ target, tab: { id, label, icon, Component } }]`,
     `target` étant l'identifiant du module complété ; `id` unique dans la page visée.
   - `useExtensions(target)` (`@azerxim/sulfur-sdk/ui`) : onglets apportés à un module, lus par ce

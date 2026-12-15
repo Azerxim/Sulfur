@@ -31,6 +31,14 @@ HTTPS, Syslog TLS, or real devices.
 
   An imported authority is attached to its issuer if already present, and a root imported after
   its intermediates gets them attached.
+- **Import of an already signed certificate** (server, client, device…), through the same dialog
+  (*Import* button of the authorities or of the issued certificates): PEM or DER certificate with
+  its optional private key, or PKCS#12 file. The certificate is filed among the issued certificates
+  of its issuing authority (*imported* badge), recognised by its name and signature: the authority
+  must be present, or follow the certificate in the text or file (chain), in which case it is
+  imported without key. The profile is deduced from the certificate usages. Without a key, the
+  certificate is filed alone (certificate and chain export); importing it again with its key adds
+  it. If the authority has its key, the imported certificate can be revoked and appears in its CRL.
 - **Issuance** with a new key, by profile: TLS server, TLS client, server and client, **OPC UA
   application** (application URI mandatory, key usages required by the OPC UA security policies)
   and **Modbus/TCP Security** (client role in extension `1.3.6.1.4.1.50316.802.1`, read by the

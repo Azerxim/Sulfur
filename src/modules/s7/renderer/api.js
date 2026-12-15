@@ -16,6 +16,7 @@ export const s7Api = {
     setCpuState: (state) => invoke('server:setCpuState', instanceId, state),
     setUpdateRate: (rate) => invoke('server:setUpdateRate', instanceId, rate),
     setReadOnly: (readOnly) => invoke('server:setReadOnly', instanceId, readOnly),
+    setPlus: (settings) => invoke('server:setPlus', instanceId, settings),
     memory: (area, db, start, count) => invoke('server:memory', instanceId, area, db, start, count),
     writeMemory: (area, db, offset, value) => invoke('server:writeMemory', instanceId, area, db, offset, value),
     onStatus: (fn) => on(`server:${instanceId}:status`, fn),
@@ -39,6 +40,21 @@ export const s7Api = {
     removeWatch: (id) => invoke('client:removeWatch', instanceId, id),
     setPollInterval: (ms) => invoke('client:setPollInterval', instanceId, ms),
     onStatus: (fn) => on(`client:${instanceId}:status`, fn),
-    onData: (fn) => on(`client:${instanceId}:data`, fn)
+    onData: (fn) => on(`client:${instanceId}:data`, fn),
+    /** S7CommPlus (TLS 1.3, accès symbolique) : mêmes actions que le client S7CommPlus. */
+    plus: {
+      connect: (config) => invoke('client:plusConnect', instanceId, config),
+      disconnect: () => invoke('client:disconnect', instanceId),
+      browse: (refresh) => invoke('client:plusBrowse', instanceId, refresh),
+      members: (tiRid) => invoke('client:plusMembers', instanceId, tiRid),
+      readValue: (symbol) => invoke('client:plusReadValue', instanceId, symbol),
+      writeValue: (symbol, value) => invoke('client:plusWriteValue', instanceId, symbol, value),
+      cpuState: () => invoke('client:plusCpuState', instanceId),
+      setCpuState: (state) => invoke('client:plusSetCpuState', instanceId, state),
+      addWatch: (item) => invoke('client:plusAddWatch', instanceId, item),
+      removeWatch: (id) => invoke('client:plusRemoveWatch', instanceId, id),
+      setPollInterval: (ms) => invoke('client:plusSetPollInterval', instanceId, ms),
+      onData: (fn) => on(`client:${instanceId}:plusData`, fn)
+    }
   })
 }

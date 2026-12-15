@@ -77,7 +77,7 @@ export default {
     },
     authorities: {
       title: 'Autorités ({count})',
-      none: 'Aucune autorité pour l’instant : créez une autorité racine, ou importez une autorité existante (certificat avec ou sans sa clé privée, ou fichier PKCS#12).',
+      none: 'Aucune autorité pour l’instant : créez une autorité racine, ou importez une autorité existante (certificat avec ou sans sa clé privée, ou fichier PKCS#12). Un certificat déjà signé s’importe une fois son autorité présente.',
       create: 'Nouvelle autorité',
       import: 'Importer',
       root: 'Racine',
@@ -116,30 +116,30 @@ export default {
       creating: 'Génération…'
     },
     import: {
-      title: 'Importer une autorité',
-      hint: 'Le certificat doit être un certificat d’autorité (CA) et la clé privée, si elle est fournie, doit lui correspondre. Fichiers PEM ou DER (.pem, .crt, .cer, .der, .key).',
+      title: 'Importer un certificat',
+      hint: 'Certificat d’autorité (CA) : l’autorité est ajoutée. Certificat déjà signé (serveur, client…) : il est rangé parmi les certificats émis de son autorité, qui doit être présente ou suivre le certificat (chaîne). La clé privée, si elle est fournie, doit correspondre au certificat. Fichiers PEM ou DER (.pem, .crt, .cer, .der, .key).',
       noKeyHint:
-        'Sans clé privée, l’autorité est importée en lecture seule : chaîne de confiance, sans émission ni signature. Réimportez-la plus tard avec sa clé pour l’activer.',
+        'Sans clé privée, une autorité est importée en lecture seule (chaîne de confiance, sans émission ni signature) et un certificat déjà signé est rangé sans sa clé. Réimportez-les plus tard avec leur clé pour la leur ajouter.',
       modes: {
         pem: 'Certificat et clé',
         p12: 'Fichier PKCS#12'
       },
       p12Hint:
-        'Fichier .p12 / .pfx contenant le certificat de l’autorité et sa clé privée (exports de Windows, TIA Portal, OpenSSL, Java…). Formats actuels (AES) et anciens (3DES, RC2) acceptés.',
+        'Fichier .p12 / .pfx contenant un certificat d’autorité ou un certificat déjà signé, et sa clé privée (exports de Windows, TIA Portal, OpenSSL, Java…). Formats actuels (AES) et anciens (3DES, RC2) acceptés.',
       p12File: 'Fichier PKCS#12',
       p12None: 'Aucun fichier choisi',
       p12Password: 'Mot de passe du fichier',
       p12Chain: 'Importer aussi les autres autorités du fichier (chaîne), sans leur clé',
-      certificate: 'Certificat de l’autorité',
+      certificate: 'Certificat (et sa chaîne, facultative)',
       privateKey: 'Clé privée (facultative)',
       passphrase: 'Mot de passe de la clé privée (si elle est chiffrée)',
       pickFile: 'Ouvrir un fichier…',
       submit: 'Importer',
       pick: {
-        certificate: 'Certificat de l’autorité',
+        certificate: 'Certificat',
         key: 'Clé privée',
         csr: 'Demande de signature de certificat',
-        p12: 'Fichier PKCS#12 de l’autorité'
+        p12: 'Fichier PKCS#12'
       }
     },
     issue: {
@@ -174,6 +174,9 @@ export default {
       expires: 'Expiration',
       role: 'rôle {role}',
       fromCsr: 'demande signée',
+      imported: 'importé',
+      importedNoKey: 'importé, sans clé',
+      import: 'Importer',
       revokedOn: 'Révoqué le {date}',
       details: 'Détails',
       export: 'Exporter',
@@ -348,6 +351,9 @@ export default {
       notAuthority: 'Ce certificat n’est pas un certificat d’autorité (contrainte de base CA absente)',
       keyMismatch: 'La clé privée ne correspond pas au certificat',
       alreadyImported: 'Cette autorité est déjà présente',
+      certificateAlreadyImported: 'Ce certificat est déjà présent',
+      issuerUnknown:
+        'L’autorité émettrice de ce certificat ({issuer}) est absente : importez-la d’abord, ou joignez-la au certificat (chaîne)',
       noAuthorityKey:
         'Cette autorité a été importée sans sa clé privée : elle ne peut pas signer. Réimportez-la avec sa clé.',
       acme: {

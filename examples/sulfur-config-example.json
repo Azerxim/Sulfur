@@ -332,6 +332,13 @@
           "copyright": "Original Siemens Equipment",
           "version": "V3.1.0"
         },
+        "plus": {
+          "enabled": true,
+          "protection": {
+            "level": "full",
+            "password": ""
+          }
+        },
         "points": [
           {
             "id": "s7-pt-1",
