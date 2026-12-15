@@ -6,8 +6,20 @@ Test PKI to equip a bench without OpenSSL: certificates for OPC UA, Modbus/TCP S
 HTTPS, Syslog TLS, or real devices.
 
 - **Authorities**: self-signed root, or intermediate signed by a root (path length 0); ECDSA P-256 /
-  P-384 or RSA 2048 to 4096 keys. Import of an existing authority (certificate + private key, PEM or
-  DER, encrypted key with its password).
+  P-384 or RSA 2048 to 4096 keys.
+- **Import of an existing authority**:
+  - certificate and private key, PEM or DER (PEM key, encrypted or not);
+  - **certificate only**, when the private key is not available: the authority is imported
+    read-only (*No key* badge). It serves as a chain of trust (certificate and chain export,
+    intermediates attached to it) but can neither issue, sign requests nor publish a CRL. Importing
+    the same certificate again with its key enables it;
+  - **PKCS#12 file** (.p12 / .pfx) protected by a password, as exported by Windows, TIA Portal,
+    OpenSSL or Java: current (PBES2 AES, 3DES) and older (PBE 3DES, RC2-40) formats, integrity
+    checked (a wrong password is reported). The authority of the key is imported; the other
+    authorities of the file (chain) can be imported too, without key.
+
+  An imported authority is attached to its issuer if already present, and a root imported after
+  its intermediates gets them attached.
 - **Issuance** with a new key, by profile: TLS server, TLS client, server and client, **OPC UA
   application** (application URI mandatory, key usages required by the OPC UA security policies)
   and **Modbus/TCP Security** (client role in extension `1.3.6.1.4.1.50316.802.1`, read by the

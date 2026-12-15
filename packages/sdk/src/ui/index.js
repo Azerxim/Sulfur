@@ -7,6 +7,6 @@
 import '../locales/index.js'
 export * from './components.jsx'
 export { default as CertificatesDialog } from './CertificatesDialog.jsx'
-export { usePersistentState } from './module-config.js'
+export { saveModuleSection, usePersistentState } from './module-config.js'
 export { InstancesPage, useInstanceStatuses, useInstances } from './instances.jsx'
 export { useExtensions } from './extensions.jsx'

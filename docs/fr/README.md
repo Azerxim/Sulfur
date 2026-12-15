@@ -51,7 +51,7 @@
 | [Simulateur](modules/simulator.md) | Injection de défauts et flux à la manière de Node-RED sur tous les modules |
 | [Courbes](modules/trends.md) | Graphiques temps réel et export CSV de n'importe quel point |
 | [Autorité de certification](modules/ca.md) | PKI de test : autorités, émission, signature de CSR, révocation, PKCS#12 |
-| [Explorateur réseau](modules/explorer.md) | Cibles limitées aux réseaux privés |
+| [Explorateur réseau](modules/explorer.md) | Recherche et identification des équipements (Modbus, S7, OPC UA, EtherNet/IP, BACnet, SNMP…), réseaux privés uniquement |
 | [Terminal série](modules/serial.md) | Terminal RS-232 / RS-485 et passerelle série ↔ TCP |
 
 ## Ailleurs dans le dépôt

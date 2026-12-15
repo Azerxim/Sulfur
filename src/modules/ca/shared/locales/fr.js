@@ -68,16 +68,19 @@ export default {
     },
     authorities: {
       title: 'Autorités ({count})',
-      none: 'Aucune autorité pour l’instant : créez une autorité racine, ou importez une autorité existante (certificat et clé privée).',
+      none: 'Aucune autorité pour l’instant : créez une autorité racine, ou importez une autorité existante (certificat avec ou sans sa clé privée, ou fichier PKCS#12).',
       create: 'Nouvelle autorité',
       import: 'Importer',
       root: 'Racine',
       intermediate: 'Intermédiaire',
       imported: 'Importée',
+      noKey: 'Sans clé',
       issuedCount: '{count} certificat(s)'
     },
     authority: {
       view: 'Afficher',
+      noKeyHint:
+        'Autorité importée sans sa clé privée : elle sert de chaîne de confiance (export du certificat et de la chaîne) mais ne peut ni émettre, ni signer de demande, ni publier de liste de révocation. Réimportez-la avec sa clé privée pour l’activer.',
       export: 'Exporter',
       crl: 'Liste de révocation',
       crlInfo: 'mise à jour le {date}, prochaine mise à jour {next} · {count} révoqué(s)',
@@ -104,16 +107,29 @@ export default {
     },
     import: {
       title: 'Importer une autorité',
-      hint: 'Le certificat doit être un certificat d’autorité (CA) et la clé privée doit lui correspondre. Fichiers PEM ou DER.',
+      hint: 'Le certificat doit être un certificat d’autorité (CA) et la clé privée, si elle est fournie, doit lui correspondre. Fichiers PEM ou DER (.pem, .crt, .cer, .der, .key).',
+      noKeyHint:
+        'Sans clé privée, l’autorité est importée en lecture seule : chaîne de confiance, sans émission ni signature. Réimportez-la plus tard avec sa clé pour l’activer.',
+      modes: {
+        pem: 'Certificat et clé',
+        p12: 'Fichier PKCS#12'
+      },
+      p12Hint:
+        'Fichier .p12 / .pfx contenant le certificat de l’autorité et sa clé privée (exports de Windows, TIA Portal, OpenSSL, Java…). Formats actuels (AES) et anciens (3DES, RC2) acceptés.',
+      p12File: 'Fichier PKCS#12',
+      p12None: 'Aucun fichier choisi',
+      p12Password: 'Mot de passe du fichier',
+      p12Chain: 'Importer aussi les autres autorités du fichier (chaîne), sans leur clé',
       certificate: 'Certificat de l’autorité',
-      privateKey: 'Clé privée',
+      privateKey: 'Clé privée (facultative)',
       passphrase: 'Mot de passe de la clé privée (si elle est chiffrée)',
       pickFile: 'Ouvrir un fichier…',
       submit: 'Importer',
       pick: {
         certificate: 'Certificat de l’autorité',
         key: 'Clé privée',
-        csr: 'Demande de signature de certificat'
+        csr: 'Demande de signature de certificat',
+        p12: 'Fichier PKCS#12 de l’autorité'
       }
     },
     issue: {
@@ -210,6 +226,15 @@ export default {
       notAuthority: 'Ce certificat n’est pas un certificat d’autorité (contrainte de base CA absente)',
       keyMismatch: 'La clé privée ne correspond pas au certificat',
       alreadyImported: 'Cette autorité est déjà présente',
+      noAuthorityKey:
+        'Cette autorité a été importée sans sa clé privée : elle ne peut pas signer. Réimportez-la avec sa clé.',
+      p12: {
+        invalid: 'Fichier PKCS#12 illisible ou endommagé',
+        wrongPassword: 'Mot de passe du fichier PKCS#12 incorrect',
+        unsupported: 'Algorithme du fichier PKCS#12 non pris en charge : {algorithm}',
+        enveloped: 'Fichier PKCS#12 chiffré pour un destinataire (clé publique) : non pris en charge',
+        empty: 'Le fichier PKCS#12 ne contient aucun certificat'
+      },
       hasChildren: 'Supprimez d’abord ses {count} autorité(s) intermédiaire(s)',
       unknownCertificate: 'Certificat inconnu',
       unknownReason: 'Motif de révocation inconnu : {reason}',

@@ -134,14 +134,18 @@ Structure to set up before the first additional module:
 Cross-cutting tools that serve every module and make it easier to set up a test bench.
 
 - [X] **Certificate authority**: root and intermediate authorities (ECDSA, RSA), import of an
-  existing authority, issuance by profile (TLS server / client, OPC UA application, Modbus/TCP
+  existing authority (certificate and key, certificate only as read-only, current or older PKCS#12
+  file), issuance by profile (TLS server / client, OPC UA application, Modbus/TCP
   Security with role), CSR signing, revocation and CRL, PEM / DER / chain / PKCS#12 export, without
   going through OpenSSL
   - [ ] direct installation of the issued certificates in the stores of the Sulfur modules
 - [X] **Network explorer**: targets restricted to the private networks (10.0.0.0/8,
   172.16.0.0/12, 192.168.0.0/16): addresses, CIDR networks, ranges and host names are checked, the
-  private networks of the PC are proposed. Searching for and identifying devices comes later (see
-  [Later](#later)).
+  private networks of the PC are proposed. Search for 16 automation, IT and remote access services
+  (TCP and UDP, adjustable ports, simultaneous connections, progress, stop), then read-only
+  identification: Modbus 43 / 14, S7 system status lists, OPC UA FindServers / GetEndpoints,
+  EtherNet/IP ListIdentity, BACnet Who-Is, SNMP `system` group, MQTT, HTTP, NTP, banners, RDP; DNS
+  names, filter, CSV / JSON export and *Open in…* (client already set up in the matching module).
 - [X] **Serial terminal**: RS-232 / RS-485 links (all line settings, DTR / RTS / CTS / DSR / DCD
   control lines, BREAK), text or hexadecimal sending (periodic if needed), hexadecimal log with frame
   splitting and export, raw serial ↔ TCP gateway (TCP server), data points for the simulator
@@ -250,9 +254,6 @@ The order within each version will be set according to needs.
 
 ## Later
 
-- **Network explorer: search and identification**: find the devices at the targets and identify
-  them by reusing the existing modules (Modbus 43 / 14, S7 identification, OPC UA FindServers, SNMP
-  `sysDescr`), still within the private networks only.
 - **Links between modules**: map a variable from one module to another (e.g. an OPC UA variable
   mirrored to a Modbus register) to simulate a gateway or a complete installation.
   Already possible with a simulator flow (*Point change* → *Write a point*); a direct link, without

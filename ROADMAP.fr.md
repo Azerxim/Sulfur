@@ -138,14 +138,18 @@ Structure à mettre en place avant le premier module additionnel :
 Outils transverses qui servent à tous les modules et facilitent la mise en place d'un banc de test.
 
 - [X] **Autorité de certification** : autorités racines et intermédiaires (ECDSA, RSA), import
-  d'une autorité existante, émission par profil (serveur / client TLS, application OPC UA,
+  d'une autorité existante (certificat et clé, certificat seul en lecture seule, fichier PKCS#12
+  actuel ou ancien), émission par profil (serveur / client TLS, application OPC UA,
   Modbus/TCP Security avec rôle), signature de CSR, révocation et CRL, export PEM / DER / chaîne /
   PKCS#12, sans passer par OpenSSL
   - [ ] installation directe des certificats émis dans les magasins des modules de Sulfur
 - [X] **Explorateur réseau** : cibles limitées aux réseaux privés (10.0.0.0/8, 172.16.0.0/12,
   192.168.0.0/16) : adresses, réseaux CIDR, plages et noms d'hôte vérifiés, réseaux privés du PC
-  proposés. La recherche et l'identification des équipements viendront plus tard (voir
-  [Plus tard](#plus-tard)).
+  proposés. Recherche de 16 services d'automatisme, d'informatique et d'accès à distance (TCP et UDP,
+  ports modifiables, connexions simultanées, progression, arrêt), puis identification en lecture
+  seule : Modbus 43 / 14, listes d'état S7, FindServers / GetEndpoints OPC UA, ListIdentity
+  EtherNet/IP, Who-Is BACnet, groupe `system` SNMP, MQTT, HTTP, NTP, bannières, RDP ; noms DNS,
+  filtre, export CSV / JSON et *Ouvrir dans…* (client déjà réglé dans le module concerné).
 - [X] **Terminal série** : liaisons RS-232 / RS-485 (tous les réglages de ligne, lignes de contrôle
   DTR / RTS / CTS / DSR / DCD, BREAK), envoi en texte ou en hexadécimal (en continu au besoin), journal
   hexadécimal avec découpage des trames et export, passerelle série ↔ TCP brute (serveur TCP), points
@@ -261,9 +265,6 @@ L'ordre au sein de chaque version sera fixé selon les besoins.
 
 ## Plus tard
 
-- **Explorateur réseau : recherche et identification** : trouver les équipements des cibles et les
-  identifier en réutilisant les modules existants (Modbus 43 / 14, identification S7, OPC UA
-  FindServers, SNMP `sysDescr`), toujours dans les seuls réseaux privés.
 - **Liens entre modules** : relier une variable d'un module à un autre (par exemple une variable
   OPC UA recopiée dans un registre Modbus) pour simuler une passerelle ou une installation complète.
   Déjà possible avec un flux du simulateur (*Changement de point* → *Écrire un point*) ; reste à

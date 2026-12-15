@@ -32,6 +32,20 @@ function save(moduleId, section, value) {
   window.sulfur.invoke(`${moduleId}:config:save`, section, value).catch((err) => console.error(err))
 }
 
+/**
+ * Enregistre aussitôt la section `section` de la configuration d'un module (le sien ou un autre) :
+ * le panneau qui la lit avec `usePersistentState` s'ouvre sur cette valeur. Sert à préparer une
+ * instance créée pour un autre module (ex. client réglé sur un équipement trouvé). Retourne la
+ * promesse de l'enregistrement.
+ */
+export function saveModuleSection(moduleId, section, value) {
+  const key = `${moduleId}:${section}`
+  clearTimeout(pending.get(key)?.timer)
+  pending.delete(key)
+  configs[moduleId] = { ...configs[moduleId], [section]: value }
+  return window.sulfur.invoke(`${moduleId}:config:save`, section, value)
+}
+
 /** Enregistre immédiatement les modifications en attente (fermeture de la fenêtre). */
 export function flushModuleConfigs() {
   for (const [key, { timer, send }] of pending) {

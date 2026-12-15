@@ -137,6 +137,12 @@ export function usePersistentState<T>(
   options?: { persist?: (value: T) => unknown }
 ): [T, (value: T | ((previous: T) => T)) => void]
 
+/**
+ * Enregistre aussitôt la section `section` de la configuration d'un module (le sien ou un autre) :
+ * le panneau qui la lit avec `usePersistentState` s'ouvre sur cette valeur.
+ */
+export function saveModuleSection(moduleId: string, section: string, value: unknown): Promise<void>
+
 export interface CertificateEntry {
   thumbprint: string
   commonName: string

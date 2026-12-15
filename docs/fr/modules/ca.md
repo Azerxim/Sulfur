@@ -6,8 +6,20 @@ PKI de test pour équiper un banc sans OpenSSL : certificats pour OPC UA, Modbus
 HTTPS, Syslog TLS, ou pour des équipements réels.
 
 - **Autorités** : racine auto-signée, ou intermédiaire signée par une racine (longueur de chemin 0) ;
-  clés ECDSA P-256 / P-384 ou RSA 2048 à 4096. Import d'une autorité existante (certificat + clé
-  privée, PEM ou DER, clé chiffrée avec son mot de passe).
+  clés ECDSA P-256 / P-384 ou RSA 2048 à 4096.
+- **Import d'une autorité existante** :
+  - certificat et clé privée, PEM ou DER (clé PEM, chiffrée ou non) ;
+  - **certificat seul**, quand la clé privée n'est pas disponible : l'autorité est importée en
+    lecture seule (badge *Sans clé*). Elle sert de chaîne de confiance (export du certificat et de
+    la chaîne, rattachement des intermédiaires) mais ne peut ni émettre, ni signer de demande, ni
+    publier de CRL. Réimporter le même certificat avec sa clé l'active ;
+  - **fichier PKCS#12** (.p12 / .pfx) protégé par mot de passe, tel qu'exporté par Windows, TIA
+    Portal, OpenSSL ou Java : formats actuels (PBES2 AES, 3DES) et anciens (PBE 3DES, RC2-40),
+    intégrité vérifiée (un mot de passe faux est signalé). L'autorité de la clé est importée ; les
+    autres autorités du fichier (chaîne) peuvent l'être aussi, sans clé.
+
+  Une autorité importée est rattachée à son émetteur s'il est déjà présent, et une racine importée
+  après ses intermédiaires leur est rattachée.
 - **Émission** avec une nouvelle clé, par profil : serveur TLS, client TLS, serveur et client,
   **application OPC UA** (URI d'application obligatoire, usages de clé exigés par les politiques de
   sécurité OPC UA) et **Modbus/TCP Security** (rôle du client dans l'extension

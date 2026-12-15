@@ -68,16 +68,19 @@ export default {
     },
     authorities: {
       title: 'Authorities ({count})',
-      none: 'No authority yet: create a root authority, or import an existing one (certificate and private key).',
+      none: 'No authority yet: create a root authority, or import an existing one (certificate with or without its private key, or PKCS#12 file).',
       create: 'New authority',
       import: 'Import',
       root: 'Root',
       intermediate: 'Intermediate',
       imported: 'Imported',
+      noKey: 'No key',
       issuedCount: '{count} certificate(s)'
     },
     authority: {
       view: 'View',
+      noKeyHint:
+        'Authority imported without its private key: it serves as a chain of trust (certificate and chain export) but can neither issue, sign requests nor publish a revocation list. Import it again with its private key to enable it.',
       export: 'Export',
       crl: 'Revocation list',
       crlInfo: 'updated on {date}, next update {next} · {count} revoked',
@@ -103,16 +106,29 @@ export default {
     },
     import: {
       title: 'Import an authority',
-      hint: 'The certificate must be an authority certificate (CA) and the private key must match it. PEM or DER files.',
+      hint: 'The certificate must be an authority certificate (CA) and the private key, if given, must match it. PEM or DER files (.pem, .crt, .cer, .der, .key).',
+      noKeyHint:
+        'Without a private key, the authority is imported read-only: chain of trust, no issuing or signing. Import it again later with its key to enable it.',
+      modes: {
+        pem: 'Certificate and key',
+        p12: 'PKCS#12 file'
+      },
+      p12Hint:
+        '.p12 / .pfx file holding the authority certificate and its private key (exports from Windows, TIA Portal, OpenSSL, Java…). Current (AES) and older (3DES, RC2) formats are accepted.',
+      p12File: 'PKCS#12 file',
+      p12None: 'No file chosen',
+      p12Password: 'File password',
+      p12Chain: 'Also import the other authorities of the file (chain), without their key',
       certificate: 'Authority certificate',
-      privateKey: 'Private key',
+      privateKey: 'Private key (optional)',
       passphrase: 'Private key password (if encrypted)',
       pickFile: 'Open a file…',
       submit: 'Import',
       pick: {
         certificate: 'Authority certificate',
         key: 'Private key',
-        csr: 'Certificate signing request'
+        csr: 'Certificate signing request',
+        p12: 'PKCS#12 file of the authority'
       }
     },
     issue: {
@@ -208,6 +224,15 @@ export default {
       notAuthority: 'This certificate is not an authority certificate (basic constraints CA missing)',
       keyMismatch: 'The private key does not match the certificate',
       alreadyImported: 'This authority is already present',
+      noAuthorityKey:
+        'This authority was imported without its private key: it cannot sign. Import it again with its key.',
+      p12: {
+        invalid: 'Unreadable or damaged PKCS#12 file',
+        wrongPassword: 'Wrong PKCS#12 file password',
+        unsupported: 'Unsupported PKCS#12 algorithm: {algorithm}',
+        enveloped: 'PKCS#12 file encrypted for a recipient (public key): not supported',
+        empty: 'The PKCS#12 file holds no certificate'
+      },
       hasChildren: 'Delete its {count} intermediate authority(ies) first',
       unknownCertificate: 'Unknown certificate',
       unknownReason: 'Unknown revocation reason: {reason}',

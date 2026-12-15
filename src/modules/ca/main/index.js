@@ -54,6 +54,10 @@ export const caMainModule = {
     ctx.handle('list', list)
     ctx.handle('authority:create', async (params) => ({ id: await store.createAuthority(params), list: await list() }))
     ctx.handle('authority:import', async (params) => ({ id: await store.importAuthority(params), list: await list() }))
+    ctx.handle('authority:importPkcs12', async (params) => ({
+      ...(await store.importPkcs12(params)),
+      list: await list()
+    }))
     ctx.handle('authority:remove', async (id) => {
       await store.removeAuthority(id)
       return list()
@@ -89,15 +93,20 @@ export const caMainModule = {
       return { filePath }
     })
 
-    // Lecture d'un fichier à importer (certificat, clé ou CSR) : { name, content } ou null.
+    // Lecture d'un fichier à importer (certificat, clé, CSR ou PKCS#12) : { name, content } ou null.
+    // PKCS#12 : contenu binaire en base 64 (lu par `authority:importPkcs12`).
     ctx.handle('pickFile', async (kind) => {
+      const p12 = kind === 'p12'
       const { canceled, filePaths } = await dialog.showOpenDialog(window(), {
         title: t(`ca.import.pick.${kind}`),
-        filters: [{ name: 'PEM / DER', extensions: ['pem', 'crt', 'cer', 'der', 'key', 'csr', 'req'] }],
+        filters: [
+          p12 ? FILTERS['.p12'] : { name: 'PEM / DER', extensions: ['pem', 'crt', 'cer', 'der', 'key', 'csr', 'req'] }
+        ],
         properties: ['openFile']
       })
       if (canceled || !filePaths?.length) return null
-      return { name: basename(filePaths[0]), content: await readPemFile(filePaths[0], kind) }
+      const content = p12 ? (await fs.readFile(filePaths[0])).toString('base64') : await readPemFile(filePaths[0], kind)
+      return { name: basename(filePaths[0]), content }
     })
 
     ctx.handle('openFolder', async (id) => {

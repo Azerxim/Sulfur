@@ -5,6 +5,7 @@ export const caApi = {
   list: () => invoke('list'),
   createAuthority: (params) => invoke('authority:create', params),
   importAuthority: (params) => invoke('authority:import', params),
+  importPkcs12: (params) => invoke('authority:importPkcs12', params),
   removeAuthority: (id) => invoke('authority:remove', id),
   issue: (id, params) => invoke('issue', id, params),
   sign: (id, params) => invoke('sign', id, params),

@@ -51,7 +51,7 @@
 | [Simulator](modules/simulator.md) | Fault injection and Node-RED style flows across all the modules |
 | [Trends](modules/trends.md) | Real-time charts and CSV export of any data point |
 | [Certificate authority](modules/ca.md) | Test PKI: authorities, issuance, CSR signing, revocation, PKCS#12 |
-| [Network explorer](modules/explorer.md) | Targets restricted to the private networks |
+| [Network explorer](modules/explorer.md) | Device search and identification (Modbus, S7, OPC UA, EtherNet/IP, BACnet, SNMP…), private networks only |
 | [Serial terminal](modules/serial.md) | RS-232 / RS-485 terminal and serial ↔ TCP gateway |
 
 ## Elsewhere in the repository

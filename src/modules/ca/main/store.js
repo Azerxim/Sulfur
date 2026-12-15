@@ -20,7 +20,7 @@ import {
   toCertificate,
   validityPeriod
 } from './certificates'
-import { createPkcs12 } from './pkcs12'
+import { createPkcs12, readPkcs12 } from './pkcs12'
 import { t } from '../shared/i18n'
 
 const safeName = (s) =>
@@ -32,8 +32,9 @@ const safeName = (s) =>
  * Autorités de certification enregistrées dans `<root>/<id>/` :
  *   authority.json   { id, parentId, createdAt, imported, crlNumber }
  *   ca.pem           certificat de l'autorité
- *   ca.key.pem       clé privée (PKCS#8, droits 600)
- *   crl.pem          dernière liste de révocation
+ *   ca.key.pem       clé privée (PKCS#8, droits 600) ; absente pour une autorité importée sans
+ *                    sa clé (certificat seul : chaîne de confiance, aucune signature)
+ *   crl.pem          dernière liste de révocation (autorités avec clé)
  *   issued/<n° de série>.json | .pem | .key.pem   certificats émis (clé absente pour une CSR signée)
  */
 export class CertificateAuthorities {
@@ -59,18 +60,26 @@ export class CertificateAuthorities {
     }
   }
 
-  /** Autorité chargée pour signer : { meta, cert (x509), pem, privateKey (CryptoKey) }. */
+  /**
+   * Autorité chargée pour signer : { meta, cert (x509), pem, privateKey (CryptoKey) }. Une autorité
+   * importée sans sa clé privée ne peut pas signer.
+   */
   async load(id) {
     const dir = this.dir(id)
-    let meta, pem, keyPem
+    let meta, pem
     try {
-      ;[meta, pem, keyPem] = await Promise.all([
+      ;[meta, pem] = await Promise.all([
         this.readJson(path.join(dir, 'authority.json')),
-        fs.readFile(path.join(dir, 'ca.pem'), 'utf8'),
-        fs.readFile(path.join(dir, 'ca.key.pem'), 'utf8')
+        fs.readFile(path.join(dir, 'ca.pem'), 'utf8')
       ])
     } catch {
       throw new Error(t('ca.errors.unknownAuthority'))
+    }
+    let keyPem
+    try {
+      keyPem = await fs.readFile(path.join(dir, 'ca.key.pem'), 'utf8')
+    } catch {
+      throw new Error(t('ca.errors.noAuthorityKey'))
     }
     const { privateKey } = await importPrivateKey(keyPem)
     return { meta, cert: toCertificate(pem), pem, privateKey }
@@ -118,7 +127,11 @@ export class CertificateAuthorities {
         } catch {
           // pas encore de CRL
         }
-        out.push({ ...meta, certificate, crl, issued: await this.issued(id) })
+        const hasKey = await fs.access(path.join(dir, 'ca.key.pem')).then(
+          () => true,
+          () => false
+        )
+        out.push({ ...meta, hasKey, certificate, crl, issued: await this.issued(id) })
       } catch {
         // autorité illisible : ignorée
       }
@@ -130,13 +143,14 @@ export class CertificateAuthorities {
     )
   }
 
+  /** Enregistre une autorité ; `keyPem` null : certificat seul (ni signature, ni CRL). */
   async save(id, meta, pem, keyPem) {
     const dir = this.dir(id)
     await fs.mkdir(path.join(dir, 'issued'), { recursive: true })
-    await fs.writeFile(path.join(dir, 'ca.key.pem'), keyPem, { mode: 0o600 })
+    if (keyPem) await fs.writeFile(path.join(dir, 'ca.key.pem'), keyPem, { mode: 0o600 })
     await fs.writeFile(path.join(dir, 'ca.pem'), pem)
     await fs.writeFile(path.join(dir, 'authority.json'), JSON.stringify(meta, null, 2))
-    await this.writeCrl(id)
+    if (keyPem) await this.writeCrl(id)
   }
 
   /**
@@ -188,7 +202,11 @@ export class CertificateAuthorities {
     return id
   }
 
-  /** Import d'une autorité existante (certificat d'autorité + clé privée correspondante). */
+  /**
+   * Import d'une autorité existante : certificat d'autorité, et clé privée correspondante si elle est
+   * connue (PEM, chiffrée ou non). Sans clé, l'autorité sert de chaîne de confiance mais ne signe
+   * rien ; la réimporter avec sa clé lui rend la signature.
+   */
   async importAuthority({ certificate, privateKey, passphrase }) {
     let cert
     try {
@@ -196,19 +214,79 @@ export class CertificateAuthorities {
     } catch (err) {
       throw new Error(t('ca.errors.invalidCertificate', { message: err.message }), { cause: err })
     }
-    if (!cert.getExtension(x509.BasicConstraintsExtension)?.ca) throw new Error(t('ca.errors.notAuthority'))
-    const key = await importPrivateKey(String(privateKey ?? ''), passphrase)
-    if (!keyMatches(key.keyObject, cert)) throw new Error(t('ca.errors.keyMismatch'))
-    const info = describe(cert)
-    for (const existing of await this.list()) {
-      if (existing.certificate.thumbprint === info.thumbprint) throw new Error(t('ca.errors.alreadyImported'))
+    const keyText = String(privateKey ?? '').trim()
+    const key = keyText ? await importPrivateKey(keyText, passphrase) : null
+    return (await this.addAuthority(cert, key)).id
+  }
+
+  /**
+   * Import d'un fichier PKCS#12 (.p12 / .pfx, `data` en base 64) : l'autorité de la clé privée
+   * (ou, sans clé, la première autorité du fichier). `chain` : les autres autorités du fichier
+   * (chaîne) sont aussi importées, sans clé, si elles ne sont pas déjà présentes.
+   * Retourne { id, chain: nombre d'autorités de la chaîne ajoutées }.
+   */
+  async importPkcs12({ data, password = '', chain = true }) {
+    const content = readPkcs12(Buffer.from(String(data ?? ''), 'base64'), password)
+    const certificates = content.certificates.map((c) => ({ ...c, cert: toCertificate(Buffer.from(c.der)) }))
+    const isAuthority = (c) => !!c.cert.getExtension(x509.BasicConstraintsExtension)?.ca
+    let main = null
+    let key = null
+    for (const entry of content.keys) {
+      const candidate = await importPrivateKey(x509.PemConverter.encode(entry.der, 'PRIVATE KEY'))
+      const owner =
+        certificates.find((c) => entry.localKeyId && c.localKeyId === entry.localKeyId) ??
+        certificates.find((c) => keyMatches(candidate.keyObject, c.cert))
+      if (owner && (!main || isAuthority(owner))) {
+        main = owner
+        key = candidate
+        if (isAuthority(owner)) break
+      }
     }
-    // Rattachée à son émetteur s'il est déjà enregistré ici.
-    const parent = info.selfSigned ? null : (await this.list()).find((a) => a.certificate.subject === info.issuer)
+    main ??= certificates.find(isAuthority) ?? certificates[0]
+    if (!main) throw new Error(t('ca.errors.p12.empty'))
+    const { id } = await this.addAuthority(main.cert, key)
+    let added = 0
+    if (chain) {
+      for (const entry of certificates) {
+        if (entry === main || !isAuthority(entry)) continue
+        try {
+          if ((await this.addAuthority(entry.cert, null)).created) added++
+        } catch {
+          // déjà présente : ignorée
+        }
+      }
+    }
+    return { id, chain: added }
+  }
+
+  /**
+   * Ajoute une autorité (certificat x509, clé importée ou null). Une autorité déjà présente sans clé
+   * reçoit la clé fournie. L'autorité est rattachée à son émetteur s'il est enregistré ici, et les
+   * autorités qu'elle a émises (importées avant elle) lui sont rattachées.
+   * Retourne { id, created }.
+   */
+  async addAuthority(cert, key) {
+    if (!cert.getExtension(x509.BasicConstraintsExtension)?.ca) throw new Error(t('ca.errors.notAuthority'))
+    if (key && !keyMatches(key.keyObject, cert)) throw new Error(t('ca.errors.keyMismatch'))
+    const info = describe(cert)
+    const all = await this.list()
+    const existing = all.find((a) => a.certificate.thumbprint === info.thumbprint)
+    if (existing) {
+      if (!key || existing.hasKey) throw new Error(t('ca.errors.alreadyImported'))
+      await fs.writeFile(path.join(this.dir(existing.id), 'ca.key.pem'), key.pem, { mode: 0o600 })
+      await this.writeCrl(existing.id)
+      return { id: existing.id, created: false }
+    }
+    const parent = info.selfSigned ? null : all.find((a) => a.certificate.subject === info.issuer)
     const id = randomUUID()
     const meta = { id, parentId: parent?.id ?? null, createdAt: new Date().toISOString(), imported: true, crlNumber: 0 }
-    await this.save(id, meta, cert.toString('pem'), key.pem)
-    return id
+    await this.save(id, meta, cert.toString('pem'), key?.pem ?? null)
+    for (const orphan of all) {
+      if (orphan.parentId || orphan.certificate.selfSigned || orphan.certificate.issuer !== info.subject) continue
+      const file = path.join(this.dir(orphan.id), 'authority.json')
+      await fs.writeFile(file, JSON.stringify({ ...(await this.readJson(file)), parentId: id }, null, 2))
+    }
+    return { id, created: true }
   }
 
   async removeAuthority(id) {

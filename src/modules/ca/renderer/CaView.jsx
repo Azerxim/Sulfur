@@ -91,25 +91,33 @@ function AuthorityDetails({ authority, onChange, onCreateChild, setDialog }) {
             : '—'}
         </dd>
       </dl>
+      {!authority.hasKey && <p className="text-xs text-amber-300/80">{t('ca.authority.noKeyHint')}</p>}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => setDialog({ type: 'details', serial: null })}>
           <FontAwesomeIcon icon={faEye} className="size-3.5" /> {t('ca.authority.view')}
         </Button>
-        <Button size="sm" onClick={() => setDialog({ type: 'export', serial: null, hasKey: true, name: c.commonName })}>
-          <FontAwesomeIcon icon={faDownload} className="size-3.5" /> {t('ca.authority.export')}
-        </Button>
         <Button
           size="sm"
-          disabled={busy}
-          title={t('ca.authority.updateCrlHint')}
-          onClick={() => run(async () => onChange(await caApi.updateCrl(authority.id)))}
+          onClick={() => setDialog({ type: 'export', serial: null, hasKey: authority.hasKey, name: c.commonName })}
         >
-          <FontAwesomeIcon icon={faArrowsRotate} className="size-3.5" /> {t('ca.authority.updateCrl')}
+          <FontAwesomeIcon icon={faDownload} className="size-3.5" /> {t('ca.authority.export')}
         </Button>
-        <Button size="sm" onClick={() => setDialog({ type: 'crl' })}>
-          <FontAwesomeIcon icon={faDownload} className="size-3.5" /> {t('ca.authority.exportCrl')}
-        </Button>
-        {c.pathLength !== 0 && (
+        {authority.hasKey && (
+          <>
+            <Button
+              size="sm"
+              disabled={busy}
+              title={t('ca.authority.updateCrlHint')}
+              onClick={() => run(async () => onChange(await caApi.updateCrl(authority.id)))}
+            >
+              <FontAwesomeIcon icon={faArrowsRotate} className="size-3.5" /> {t('ca.authority.updateCrl')}
+            </Button>
+            <Button size="sm" onClick={() => setDialog({ type: 'crl' })}>
+              <FontAwesomeIcon icon={faDownload} className="size-3.5" /> {t('ca.authority.exportCrl')}
+            </Button>
+          </>
+        )}
+        {authority.hasKey && c.pathLength !== 0 && (
           <Button size="sm" onClick={onCreateChild}>
             <FontAwesomeIcon icon={faPlus} className="size-3.5" /> {t('ca.authority.createIntermediate')}
           </Button>
@@ -496,6 +504,7 @@ export default function CaView() {
                   <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                     <Badge>{authorityKind(a)}</Badge>
                     {a.imported && <Badge>{t('ca.authorities.imported')}</Badge>}
+                    {!a.hasKey && <Badge className={STATUS_STYLES.expired}>{t('ca.authorities.noKey')}</Badge>}
                     {a.certificate.key} · {t('ca.authorities.issuedCount', { count: a.issued.length })}
                   </span>
                 </button>
@@ -515,8 +524,9 @@ export default function CaView() {
         {dialog?.type === 'crl' && selected && <CrlExport authority={selected} onClose={() => setDialog(null)} />}
       </Card>
 
-      {selected && <IssueCard authority={selected} onIssued={(list) => changed(list)} />}
-      {selected && <IssuedList authority={selected} onChange={changed} setDialog={setDialog} />}
+      {/* Autorité sans clé privée : ni émission ni certificats émis. */}
+      {selected?.hasKey && <IssueCard authority={selected} onIssued={(list) => changed(list)} />}
+      {selected?.hasKey && <IssuedList authority={selected} onChange={changed} setDialog={setDialog} />}
 
       {dialog?.type === 'create' && authorities && (
         <CreateAuthorityDialog

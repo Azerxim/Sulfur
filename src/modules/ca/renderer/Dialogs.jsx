@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCopy, faDownload, faFileArrowUp } from '@fortawesome/free-solid-svg-icons'
-import { Button, ErrorBanner, Field, Input, Modal, Select } from '@azerxim/sulfur-sdk/ui'
+import { Button, Checkbox, ErrorBanner, Field, Input, Modal, Select, Tabs } from '@azerxim/sulfur-sdk/ui'
 import { formatDate } from '@azerxim/sulfur-sdk'
 import { DEFAULT_AUTHORITY, EXPORT_FORMATS, KEY_ALGORITHMS, REVOCATION_REASONS } from '../shared/constants'
 import { caApi } from './api'
@@ -38,7 +38,8 @@ export function CreateAuthorityDialog({ authorities, parentId, onClose, onCreate
   const [form, setForm] = useState({ ...DEFAULT_AUTHORITY, parentId: parentId ?? '' })
   const { busy, error, setError, run } = useAction()
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
-  const parents = authorities.filter((a) => a.certificate.pathLength !== 0 && !a.certificate.expired)
+  // Parents possibles : autorités valides qui ont leur clé et peuvent avoir des intermédiaires.
+  const parents = authorities.filter((a) => a.hasKey && a.certificate.pathLength !== 0 && !a.certificate.expired)
   const intermediate = !!form.parentId
 
   useEffect(() => {
@@ -139,46 +140,107 @@ export function PemField({ label, kind, value, onChange, placeholder }) {
   )
 }
 
-/** Import d'une autorité existante : certificat et clé privée (éventuellement chiffrée). */
+/**
+ * Import d'une autorité existante : certificat et clé privée (facultative, éventuellement chiffrée),
+ * ou fichier PKCS#12 (.p12 / .pfx). `onImported({ id, list })`.
+ */
 export function ImportAuthorityDialog({ onClose, onImported }) {
+  const [mode, setMode] = useState('pem')
   const [form, setForm] = useState({ certificate: '', privateKey: '', passphrase: '' })
+  const [p12, setP12] = useState({ name: '', data: '', password: '', chain: true })
+  const [pickError, setPickError] = useState(null)
   const { busy, error, setError, run } = useAction()
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
+  const pickP12 = () => {
+    setPickError(null)
+    caApi
+      .pickFile('p12')
+      .then((file) => file && setP12((f) => ({ ...f, name: file.name, data: file.content })))
+      .catch((err) => setPickError(err.message))
+  }
   const submit = () =>
     run(async () => {
-      onImported(await caApi.importAuthority(form))
+      if (mode === 'p12') {
+        onImported(await caApi.importPkcs12({ data: p12.data, password: p12.password, chain: p12.chain }))
+      } else {
+        onImported(await caApi.importAuthority(form))
+      }
     })
+  const ready = mode === 'p12' ? !!p12.data : !!form.certificate.trim()
   return (
     <Modal title={t('ca.import.title')} onClose={onClose} className="max-w-2xl">
       <div className="flex flex-col gap-4">
-        <p className="text-xs text-slate-500">{t('ca.import.hint')}</p>
-        <PemField
-          label={t('ca.import.certificate')}
-          kind="certificate"
-          placeholder="-----BEGIN CERTIFICATE-----"
-          value={form.certificate}
-          onChange={(certificate) => set({ certificate })}
+        <Tabs
+          value={mode}
+          onChange={(value) => {
+            setMode(value)
+            setError(null)
+          }}
+          tabs={[
+            { id: 'pem', label: t('ca.import.modes.pem') },
+            { id: 'p12', label: t('ca.import.modes.p12') }
+          ]}
         />
-        <PemField
-          label={t('ca.import.privateKey')}
-          kind="key"
-          placeholder="-----BEGIN PRIVATE KEY-----"
-          value={form.privateKey}
-          onChange={(privateKey) => set({ privateKey })}
-        />
-        <Field label={t('ca.import.passphrase')}>
-          <Input type="password" value={form.passphrase} onChange={(e) => set({ passphrase: e.target.value })} />
-        </Field>
+        {mode === 'pem' ? (
+          <>
+            <p className="text-xs text-slate-500">{t('ca.import.hint')}</p>
+            <PemField
+              label={t('ca.import.certificate')}
+              kind="certificate"
+              placeholder="-----BEGIN CERTIFICATE-----"
+              value={form.certificate}
+              onChange={(certificate) => set({ certificate })}
+            />
+            <PemField
+              label={t('ca.import.privateKey')}
+              kind="key"
+              placeholder="-----BEGIN PRIVATE KEY-----"
+              value={form.privateKey}
+              onChange={(privateKey) => set({ privateKey })}
+            />
+            {form.privateKey.trim() ? (
+              <Field label={t('ca.import.passphrase')}>
+                <Input type="password" value={form.passphrase} onChange={(e) => set({ passphrase: e.target.value })} />
+              </Field>
+            ) : (
+              <p className="text-xs text-amber-300/80">{t('ca.import.noKeyHint')}</p>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="text-xs text-slate-500">{t('ca.import.p12Hint')}</p>
+            <Field label={t('ca.import.p12File')}>
+              <div className="flex items-center gap-2">
+                <Button size="sm" onClick={pickP12}>
+                  <FontAwesomeIcon icon={faFileArrowUp} className="size-3.5" /> {t('ca.import.pickFile')}
+                </Button>
+                <span className={`truncate font-mono text-xs ${p12.name ? 'text-slate-200' : 'text-slate-500'}`}>
+                  {p12.name || t('ca.import.p12None')}
+                </span>
+              </div>
+              {pickError && <span className="text-xs text-red-300">{pickError}</span>}
+            </Field>
+            <Field label={t('ca.import.p12Password')}>
+              <Input
+                type="password"
+                value={p12.password}
+                onChange={(e) => setP12((f) => ({ ...f, password: e.target.value }))}
+                onKeyDown={(e) => e.key === 'Enter' && ready && !busy && submit()}
+              />
+            </Field>
+            <Checkbox
+              label={t('ca.import.p12Chain')}
+              checked={p12.chain}
+              onChange={(e) => setP12((f) => ({ ...f, chain: e.target.checked }))}
+            />
+          </>
+        )}
         <ErrorBanner error={error} onClose={() => setError(null)} />
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             {t('ca.cancel')}
           </Button>
-          <Button
-            variant="primary"
-            disabled={busy || !form.certificate.trim() || !form.privateKey.trim()}
-            onClick={submit}
-          >
+          <Button variant="primary" disabled={busy || !ready} onClick={submit}>
             {t('ca.import.submit')}
           </Button>
         </div>

@@ -43,8 +43,70 @@ export const SERVICE_GROUPS = ['automation', 'it', 'remote']
 /** Nombre maximal d'adresses analysées en une fois (un /20). */
 export const MAX_HOSTS = 4096
 
-/** Adresses affichées lors de la vérification des cibles. */
-export const MAX_PREVIEW = 256
+/** Ports au plus par service. */
+export const MAX_PORTS_PER_SERVICE = 16
+
+/**
+ * « Ouvrir dans… » : client créé dans le module du service, réglé sur l'équipement trouvé.
+ * `role` : rôle de l'instance créée ; `section` : section de sa configuration (`<section>:<id>`) ;
+ * `preset(device, service)` : réglages enregistrés (complétés par les valeurs par défaut du module).
+ */
+export const OPEN_IN = {
+  modbus: {
+    role: 'client',
+    section: 'client',
+    preset: (device, service) => ({
+      transport: 'tcp',
+      host: device.address,
+      port: service.port,
+      unitId: service.identity?.unitId ?? 1
+    })
+  },
+  s7: {
+    role: 'client',
+    section: 'client',
+    preset: (device, service) => ({
+      host: device.address,
+      port: service.port,
+      addressing: 'rackSlot',
+      rack: service.identity?.rack ?? 0,
+      slot: service.identity?.slot ?? 1
+    })
+  },
+  opcua: {
+    role: 'client',
+    section: 'clientEndpoint',
+    preset: (device, service) => service.identity?.endpointUrl ?? `opc.tcp://${device.address}:${service.port}`
+  },
+  mqtt: {
+    role: 'client',
+    section: 'client',
+    preset: (device, service) => ({ host: device.address, port: service.port, tls: service.tls })
+  },
+  http: {
+    role: 'client',
+    section: 'client',
+    preset: (device, service) => {
+      const secure = service.identity?.secure ?? service.tls
+      return { baseUrl: `${secure ? 'https' : 'http'}://${device.address}:${service.port}` }
+    }
+  },
+  snmp: {
+    role: 'manager',
+    section: 'manager',
+    preset: (device, service) => ({
+      host: device.address,
+      port: service.port,
+      version: service.identity?.version ?? 'v2c',
+      community: service.identity?.community ?? 'public'
+    })
+  },
+  ntp: {
+    role: 'client',
+    section: 'client',
+    preset: (device, service) => ({ host: device.address, port: service.port })
+  }
+}
 
 export const DEFAULT_SCAN = {
   targets: '192.168.1.0/24',

@@ -2,6 +2,7 @@ import os from 'os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { localNetworks, parseTargets } from '@modules/explorer/main/targets'
 import { isIPv4, isPrivateIPv4, privateNetworkOf } from '@azerxim/sulfur-sdk'
+import { calculateSubnet } from '@modules/explorer/shared/subnet'
 import { errorOf } from './helpers'
 
 const NETWORKS = '10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16'
@@ -90,5 +91,63 @@ describe('Réseaux locaux proposés', () => {
       { interface: 'eth0', address: '192.168.10.42', cidr: '192.168.10.0/24' },
       { interface: 'eth1', address: '10.20.30.40', cidr: '10.20.30.0/24' }
     ])
+  })
+})
+
+describe('Calculateur de sous-réseau', () => {
+  it('calcule réseau, diffusion, masques et plage d’hôtes', () => {
+    expect(calculateSubnet('192.168.1.130', 26)).toMatchObject({
+      cidr: '192.168.1.128/26',
+      netmask: '255.255.255.192',
+      wildcard: '0.0.0.63',
+      network: '192.168.1.128',
+      broadcast: '192.168.1.191',
+      first: '192.168.1.129',
+      last: '192.168.1.190',
+      total: 64,
+      hosts: 62,
+      type: 'private',
+      class: 'C',
+      private: true
+    })
+    expect(calculateSubnet('192.168.1.130', 26).binary).toMatchObject({
+      netmask: '11111111.11111111.11111111.11000000',
+      network: '11000000.10101000.00000001.10000000'
+    })
+  })
+
+  it('traite les cas limites /0, /31 et /32', () => {
+    expect(calculateSubnet('10.0.0.5', 32)).toMatchObject({ broadcast: null, first: '10.0.0.5', hosts: 1, total: 1 })
+    expect(calculateSubnet('10.0.0.5', 31)).toMatchObject({
+      network: '10.0.0.4',
+      broadcast: null,
+      first: '10.0.0.4',
+      last: '10.0.0.5',
+      hosts: 2
+    })
+    expect(calculateSubnet('8.8.8.8', 0)).toMatchObject({
+      cidr: '0.0.0.0/0',
+      netmask: '0.0.0.0',
+      wildcard: '255.255.255.255',
+      total: 2 ** 32,
+      hosts: 2 ** 32 - 2,
+      type: 'mixed',
+      private: false
+    })
+  })
+
+  it('reconnaît le type et la classe', () => {
+    expect(calculateSubnet('8.8.8.8', 24)).toMatchObject({ type: 'public', class: 'A', private: false })
+    expect(calculateSubnet('127.0.0.1', 8).type).toBe('loopback')
+    expect(calculateSubnet('169.254.10.1', 16).type).toBe('linkLocal')
+    expect(calculateSubnet('100.64.1.1', 10).type).toBe('shared')
+    expect(calculateSubnet('239.1.1.1', 8)).toMatchObject({ type: 'multicast', class: 'D' })
+    // Plus large que le réseau privé : ni privé, ni recherchable.
+    expect(calculateSubnet('172.16.0.1', 11)).toMatchObject({ type: 'mixed', private: false })
+  })
+
+  it('refuse les saisies invalides', () => {
+    expect(calculateSubnet('192.168.1.300', 24)).toBeNull()
+    expect(calculateSubnet('192.168.1.1', 33)).toBeNull()
   })
 })
