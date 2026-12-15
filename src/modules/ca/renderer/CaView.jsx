@@ -24,13 +24,16 @@ import {
   useStoredState
 } from '@azerxim/sulfur-sdk/ui'
 import { formatDate } from '@azerxim/sulfur-sdk'
-import { DEFAULT_ISSUE, KEY_ALGORITHMS, PROFILES } from '../shared/constants'
+import { DEFAULT_ISSUE, PROFILES } from '../shared/constants'
 import { caApi } from './api'
+import AcmeCard from './AcmeCard'
 import {
   CreateAuthorityDialog,
   DetailsDialog,
   ExportDialog,
   ImportAuthorityDialog,
+  KeyAlgorithmSelect,
+  keyStatusOf,
   PemField,
   RevokeDialog,
   useAction
@@ -43,8 +46,12 @@ const STATUS_STYLES = {
   revoked: 'bg-red-500/15 text-red-300'
 }
 
-function Badge({ className = 'bg-ink-800 text-slate-300', children }) {
-  return <span className={`rounded px-1.5 py-0.5 text-[11px] whitespace-nowrap ${className}`}>{children}</span>
+function Badge({ className = 'bg-ink-800 text-slate-300', title, children }) {
+  return (
+    <span title={title} className={`rounded px-1.5 py-0.5 text-[11px] whitespace-nowrap ${className}`}>
+      {children}
+    </span>
+  )
 }
 
 /** Type d'une autorité : racine, intermédiaire, importée. */
@@ -248,13 +255,7 @@ function IssueCard({ authority, onIssued }) {
           </Field>
           {!csrMode && (
             <Field label={t('ca.fields.keyAlgorithm')}>
-              <Select value={form.keyAlgorithm} onChange={(e) => set({ keyAlgorithm: e.target.value })}>
-                {KEY_ALGORITHMS.map((k) => (
-                  <option key={k} value={k}>
-                    {t(`ca.keyAlgorithms.${k}`)}
-                  </option>
-                ))}
-              </Select>
+              <KeyAlgorithmSelect value={form.keyAlgorithm} onChange={(keyAlgorithm) => set({ keyAlgorithm })} />
             </Field>
           )}
           {form.profile === 'modbus' && (
@@ -331,6 +332,12 @@ function IssueCard({ authority, onIssued }) {
 
 function IssuedList({ authority, onChange, setDialog }) {
   const { run, error, setError } = useAction()
+  // Certificat obtenu par ACME : renouvellement et révocation auprès de l'autorité ACME.
+  const renew = (entry) => run(() => caApi.acmeClient.renew(authority.id, entry.serial))
+  const revokeAcme = (entry) => {
+    if (!confirm(t('ca.acme.client.confirmRevoke', { name: entry.certificate.commonName }))) return
+    run(async () => onChange(await caApi.acmeClient.revoke(authority.id, entry.serial, 'unspecified')))
+  }
   const remove = (entry) => {
     if (!confirm(t('ca.list.confirmRemove', { name: entry.certificate.commonName }))) return
     run(async () => onChange(await caApi.remove(authority.id, entry.serial)))
@@ -408,15 +415,38 @@ function IssuedList({ authority, onChange, setDialog }) {
                       >
                         <FontAwesomeIcon icon={faDownload} className="size-3.5" />
                       </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        title={t('ca.list.revoke')}
-                        disabled={!!entry.revoked}
-                        onClick={() => setDialog({ type: 'revoke', entry })}
-                      >
-                        <FontAwesomeIcon icon={faBan} className="size-3.5" />
-                      </Button>
+                      {entry.acme?.accountId && (
+                        <>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title={t('ca.acme.client.renew')}
+                            onClick={() => renew(entry)}
+                          >
+                            <FontAwesomeIcon icon={faArrowsRotate} className="size-3.5" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title={t('ca.acme.client.revokeAcme')}
+                            disabled={!!entry.revoked}
+                            onClick={() => revokeAcme(entry)}
+                          >
+                            <FontAwesomeIcon icon={faBan} className="size-3.5" />
+                          </Button>
+                        </>
+                      )}
+                      {authority.hasKey && !entry.acme?.accountId && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          title={t('ca.list.revoke')}
+                          disabled={!!entry.revoked}
+                          onClick={() => setDialog({ type: 'revoke', entry })}
+                        >
+                          <FontAwesomeIcon icon={faBan} className="size-3.5" />
+                        </Button>
+                      )}
                       <Button
                         size="icon"
                         variant="ghost"
@@ -505,6 +535,9 @@ export default function CaView() {
                     <Badge>{authorityKind(a)}</Badge>
                     {a.imported && <Badge>{t('ca.authorities.imported')}</Badge>}
                     {!a.hasKey && <Badge className={STATUS_STYLES.expired}>{t('ca.authorities.noKey')}</Badge>}
+                    {keyStatusOf(a.certificate.key) === 'legacy' && (
+                      <Badge className={STATUS_STYLES.expired}>{t('ca.authorities.weakKey')}</Badge>
+                    )}
                     {a.certificate.key} · {t('ca.authorities.issuedCount', { count: a.issued.length })}
                   </span>
                 </button>
@@ -524,9 +557,12 @@ export default function CaView() {
         {dialog?.type === 'crl' && selected && <CrlExport authority={selected} onClose={() => setDialog(null)} />}
       </Card>
 
-      {/* Autorité sans clé privée : ni émission ni certificats émis. */}
+      {/* Autorité sans clé privée : pas d'émission ; certificats obtenus par ACME, s'il y en a. */}
       {selected?.hasKey && <IssueCard authority={selected} onIssued={(list) => changed(list)} />}
-      {selected?.hasKey && <IssuedList authority={selected} onChange={changed} setDialog={setDialog} />}
+      {(selected?.hasKey || selected?.issued.length > 0) && (
+        <IssuedList authority={selected} onChange={changed} setDialog={setDialog} />
+      )}
+      {authorities && <AcmeCard authorities={authorities} onChanged={load} onShow={(id) => setSelectedId(id)} />}
 
       {dialog?.type === 'create' && authorities && (
         <CreateAuthorityDialog

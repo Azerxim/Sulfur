@@ -5,11 +5,17 @@ export default {
     cancel: 'Annuler',
     openFolder: 'Ouvrir le dossier',
     keyAlgorithms: {
-      'ecdsa-p256': 'ECDSA P-256 (recommandé)',
-      'ecdsa-p384': 'ECDSA P-384',
-      'rsa-2048': 'RSA 2048',
-      'rsa-3072': 'RSA 3072',
-      'rsa-4096': 'RSA 4096 (génération lente)'
+      'ml-dsa-87': 'ML-DSA-87 (post-quantique)',
+      'ecdsa-p384': 'ECDSA P-384 (recommandé)',
+      'rsa-3072': 'RSA 3072, SHA-384',
+      'rsa-4096': 'RSA 4096, SHA-384 (génération lente)',
+      'ecdsa-p256': 'ECDSA P-256',
+      'rsa-2048': 'RSA 2048, SHA-256'
+    },
+    keyGroups: {
+      cnsa2: 'Post-Quantique',
+      cnsa1: 'Classique',
+      legacy: 'Compatibilité'
     },
     profiles: {
       server: 'Serveur TLS',
@@ -63,6 +69,9 @@ export default {
       organization: 'Organisation (O)',
       organizationalUnit: 'Unité (OU)',
       country: 'Pays (C, 2 lettres)',
+      state: 'Région, département (ST)',
+      locality: 'Ville (L)',
+      email: 'Adresse e-mail (E)',
       validityDays: 'Validité (jours)',
       keyAlgorithm: 'Algorithme de clé'
     },
@@ -75,6 +84,7 @@ export default {
       intermediate: 'Intermédiaire',
       imported: 'Importée',
       noKey: 'Sans clé',
+      weakKey: 'Clé à remplacer',
       issuedCount: '{count} certificat(s)'
     },
     authority: {
@@ -154,7 +164,7 @@ export default {
       issuing: 'Génération…',
       done: 'Certificat « {name} » émis',
       opcuaRsa:
-        'Les politiques de sécurité OPC UA courantes (Basic256Sha256, Aes128/Aes256…) exigent une clé RSA : choisissez RSA 2048 ou plus, sauf si l’application utilise les politiques ECC.',
+        'Les politiques de sécurité OPC UA courantes (Basic256Sha256, Aes128/Aes256…) exigent une clé RSA : choisissez RSA 3072 ou 4096 (RSA 2048 si l’application l’exige), sauf si elle utilise les politiques ECC. OPC UA ne prévoit pas encore ML-DSA.',
       expiredAuthority: 'Cette autorité a expiré : elle ne peut plus émettre de certificats.'
     },
     list: {
@@ -203,6 +213,116 @@ export default {
       copyPem: 'Copier le PEM',
       copied: 'Copié'
     },
+    acme: {
+      title: 'ACME : signataires externes et serveur',
+      copy: 'Copier',
+      tabs: { client: 'Client (signataires externes)', server: 'Serveur ACME' },
+      client: {
+        hint: 'Obtenez un certificat d’une autorité externe compatible ACME, comme le fait Certbot : Let’s Encrypt, step-ca, autorité ACME de l’entreprise, ou serveur ACME de Sulfur. L’autorité émettrice est importée sans clé, et le certificat obtenu est rangé sous elle avec sa clé.',
+        accounts: 'Comptes ACME',
+        noAccount: 'Aucun compte : créez-en un pour l’autorité ACME choisie.',
+        newAccount: 'Nouveau compte',
+        removeAccount: 'Supprimer ce compte',
+        confirmRemove: 'Supprimer le compte « {name} » de Sulfur ? Il reste enregistré chez le serveur ACME.',
+        account: 'Compte',
+        request: 'Demander un certificat',
+        dns: 'Noms DNS',
+        ips: 'Adresses IP',
+        challenge: 'Défi',
+        challenges: {
+          'http-01': 'HTTP-01 (Sulfur répond sur le port HTTP)',
+          'dns-01': 'DNS-01 (enregistrement TXT à créer)'
+        },
+        http01Port: 'Port HTTP-01',
+        http01Hint:
+          'Le serveur ACME interroge http://<nom>/.well-known/acme-challenge/… : le port {port} de ce PC doit être joignable depuis lui (port 80 pour une autorité publique).',
+        submit: 'Demander',
+        cancel: 'Annuler',
+        continueDns: 'Enregistrements créés : continuer',
+        dnsRecords: 'Créez ces enregistrements TXT, attendez leur propagation, puis continuez :',
+        recordName: 'Nom',
+        recordValue: 'Valeur',
+        result: 'Certificat obtenu (n° {serial}) et rangé sous son autorité émettrice.',
+        showResult: 'Afficher',
+        cancelled: 'Commande annulée',
+        renew: 'Renouveler (ACME)',
+        revokeAcme: 'Révoquer auprès de l’autorité ACME',
+        confirmRevoke: 'Révoquer « {name} » auprès de l’autorité ACME ? Cette opération est définitive.',
+        steps: {
+          order: 'Commande : {names}',
+          http01: 'Défis HTTP-01 servis sur le port {port}',
+          dns01: '{count} enregistrement(s) TXT à créer',
+          validating: 'Validation des défis par l’autorité…',
+          finalize: 'Génération de la clé ({algorithm}) et finalisation',
+          download: 'Téléchargement du certificat',
+          done: 'Certificat obtenu (n° {serial})'
+        },
+        form: {
+          title: 'Nouveau compte ACME',
+          name: 'Nom du compte',
+          directory: 'Autorité ACME',
+          presets: {
+            letsencrypt: 'Let’s Encrypt',
+            letsencryptStaging: 'Let’s Encrypt (essais, « staging »)',
+            sulfur: 'Serveur ACME de Sulfur (démarré)',
+            custom: 'Autre (adresse de l’annuaire)'
+          },
+          directoryUrl: 'Adresse de l’annuaire (directory)',
+          email: 'Adresse e-mail de contact',
+          agree: 'J’accepte les conditions d’utilisation de l’autorité ACME',
+          eab: 'Rattachement à un compte externe (EAB), si l’autorité l’exige',
+          eabKid: 'Identifiant de clé (kid)',
+          eabHmacKey: 'Clé HMAC (base64url)',
+          trust: 'Certificat du serveur ACME',
+          trustSystem: 'Vérifié par les autorités du système',
+          trustAuthority: 'Vérifié par l’autorité « {name} » de Sulfur',
+          trustInsecure: 'Non vérifié (essais seulement)',
+          submit: 'Créer le compte'
+        }
+      },
+      server: {
+        hint: 'Les autorités de Sulfur délivrent des certificats en ACME : Certbot, acme.sh, cert-manager ou un équipement compatible obtiennent et renouvellent leurs certificats automatiquement.',
+        authority: 'Autorité qui signe',
+        host: 'Adresse d’écoute',
+        port: 'Port',
+        tls: 'HTTPS (certificat signé par l’autorité choisie)',
+        recommendedKeys: 'Clés recommandées seulement (Post-Quantique ou Classique : refuser P-256 et RSA 2048)',
+        weakKey:
+          'Clé refusée : seules les clés recommandées sont acceptées (ML-DSA-87, ECDSA P-384 ou P-521, RSA 3072 ou plus). Avec Certbot : --key-type ecdsa --elliptic-curve secp384r1.',
+        validation: 'Validation des demandes',
+        validationModes: {
+          challenges: 'Défis HTTP-01 / DNS-01 vérifiés',
+          auto: 'Automatique, sans défi (essais)'
+        },
+        http01Port: 'Port interrogé pour HTTP-01',
+        validityDays: 'Validité des certificats (jours)',
+        profile: 'Profil des certificats',
+        start: 'Démarrer',
+        stop: 'Arrêter',
+        running: 'Démarré : {url}',
+        stoppedState: 'Arrêté',
+        directory: 'Annuaire',
+        accounts: '{count} compte(s)',
+        certbot: 'Exemple avec Certbot :',
+        certbotHint:
+          'Certbot doit faire confiance à l’autorité : exportez sa chaîne (Exporter → Certificat et chaîne) et indiquez-la dans REQUESTS_CA_BUNDLE.',
+        log: 'Journal',
+        clearLog: 'Effacer',
+        noLog: 'Aucune requête pour l’instant.',
+        started: 'Serveur ACME démarré : {url}',
+        stopped: 'Serveur ACME arrêté',
+        accountCreated: 'Compte créé : {id} ({contact})',
+        orderCreated: 'Commande {id} : {names} ({mode})',
+        modes: { challenges: 'défis vérifiés', auto: 'validation automatique' },
+        http01Status: 'réponse HTTP {status}',
+        http01Mismatch: 'réponse HTTP-01 incorrecte',
+        dns01Missing: 'enregistrement TXT absent ou incorrect',
+        challengeValid: 'Défi {type} réussi pour {name}',
+        challengeInvalid: 'Défi {type} échoué pour {name} : {error}',
+        issued: 'Certificat {serial} délivré : {names}',
+        revoked: 'Certificat {serial} révoqué ({reason})'
+      }
+    },
     errors: {
       unknownKeyAlgorithm: 'Algorithme de clé inconnu : {name}',
       keyEncrypted: 'La clé privée est chiffrée : saisissez son mot de passe',
@@ -210,6 +330,8 @@ export default {
       unsupportedKey: 'Type de clé non pris en charge : {type}',
       missingCommonName: 'Saisissez le nom commun (CN)',
       invalidCountry: 'Pays : deux lettres (code ISO 3166, par exemple FR)',
+      invalidEmail: 'Adresse e-mail invalide (caractères ASCII, forme nom@domaine)',
+      fieldTooLong: 'Champ {field} trop long : {max} caractères au maximum',
       invalidDns: 'Nom DNS invalide : {value}',
       invalidIp: 'Adresse IP invalide : {value}',
       invalidUri: 'URI invalide : {value}',
@@ -228,6 +350,38 @@ export default {
       alreadyImported: 'Cette autorité est déjà présente',
       noAuthorityKey:
         'Cette autorité a été importée sans sa clé privée : elle ne peut pas signer. Réimportez-la avec sa clé.',
+      acme: {
+        noChain: 'Le serveur ACME n’a pas fourni la chaîne de l’autorité émettrice',
+        chooseAuthority: 'Choisissez l’autorité qui signe les certificats',
+        invalidPort: 'Port invalide (1 à 65535)',
+        invalidValidity: 'Validité invalide (1 à 3650 jours)',
+        portInUse: 'Le port {port} est déjà utilisé',
+        portDenied: 'Accès au port {port} refusé',
+        timeout: 'Pas de réponse de {url}',
+        untrusted:
+          'Certificat du serveur ACME non reconnu ({url}) : choisissez l’autorité de confiance du compte. {message}',
+        unreachable: 'Serveur ACME injoignable ({url}) : {message}',
+        badDirectory: 'Annuaire ACME invalide : {url}',
+        noNonce: 'Le serveur ACME n’a pas fourni de jeton anti-rejeu',
+        badNonce: 'Jeton anti-rejeu refusé par le serveur ACME',
+        unknownAccount: 'Compte ACME inconnu',
+        invalidDirectory: 'Adresse d’annuaire invalide (http:// ou https://)',
+        mustAgree: 'Acceptez les conditions d’utilisation de l’autorité ACME ({url})',
+        eabRequired:
+          'Cette autorité exige un rattachement à un compte externe (EAB) : saisissez son identifiant et sa clé HMAC',
+        noLocation: 'Réponse incomplète du serveur ACME (adresse de la ressource absente)',
+        busy: 'Une commande ACME est déjà en cours',
+        noIdentifier: 'Saisissez au moins un nom DNS ou une adresse IP',
+        dnsForIp: 'Le défi DNS-01 ne s’applique pas aux adresses IP : choisissez HTTP-01',
+        wildcardNeedsDns: 'Un nom joker (*.) exige le défi DNS-01',
+        notWaiting: 'Aucune commande n’attend d’enregistrement DNS',
+        noChallenge: 'L’autorité ne propose pas le défi {type} pour {name}',
+        challengeFailed: 'Défi échoué pour {name} : {detail}',
+        orderState: 'Commande dans l’état « {status} »',
+        pollTimeout: 'L’autorité ACME n’a pas répondu à temps',
+        http01Port: 'Impossible d’écouter sur le port HTTP-01 {port} ({message})',
+        notAcme: 'Ce certificat n’a pas été obtenu par ACME'
+      },
       p12: {
         invalid: 'Fichier PKCS#12 illisible ou endommagé',
         wrongPassword: 'Mot de passe du fichier PKCS#12 incorrect',

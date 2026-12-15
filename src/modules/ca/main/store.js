@@ -295,13 +295,28 @@ export class CertificateAuthorities {
     await fs.rm(this.dir(id), { recursive: true, force: true })
   }
 
-  async recordIssued(id, cert, keyPem, profile) {
+  /**
+   * Enregistre un certificat émis. `extra` : informations ajoutées à sa fiche (`source` : 'acme'
+   * pour un certificat obtenu ou délivré par ACME ; `acme` : commande du client ACME ;
+   * `acmeServer` : compte qui l'a commandé au serveur ACME). Un certificat déjà enregistré (délivré
+   * par le serveur ACME de Sulfur puis rangé par son client) garde sa fiche, complétée.
+   */
+  async recordIssued(id, cert, keyPem, profile, extra = {}) {
     const dir = path.join(this.dir(id), 'issued')
     await fs.mkdir(dir, { recursive: true })
     const serial = cert.serialNumber.toLowerCase()
     if (keyPem) await fs.writeFile(path.join(dir, `${serial}.key.pem`), keyPem, { mode: 0o600 })
     await fs.writeFile(path.join(dir, `${serial}.pem`), cert.toString('pem'))
-    const meta = { serial, profile, createdAt: new Date().toISOString(), hasKey: !!keyPem, revoked: null }
+    const previous = await this.readJson(path.join(dir, `${serial}.json`)).catch(() => ({}))
+    const meta = {
+      revoked: null,
+      ...previous,
+      serial,
+      profile,
+      createdAt: previous.createdAt ?? new Date().toISOString(),
+      hasKey: !!keyPem || !!previous.hasKey,
+      ...extra
+    }
     await fs.writeFile(path.join(dir, `${serial}.json`), JSON.stringify(meta, null, 2))
     return serial
   }
@@ -311,6 +326,21 @@ export class CertificateAuthorities {
    * alternatifs (dns, ips, uris), rôle Modbus, validité en jours, algorithme de clé.
    */
   async issue(id, params) {
+    const { cert, keyPem } = await this.createLeaf(id, params)
+    return this.recordIssued(id, cert, keyPem, params.profile)
+  }
+
+  /**
+   * Certificat final non enregistré (certificat TLS du serveur ACME, recréé à chaque démarrage) :
+   * { certPem, keyPem, chain: PEM des autorités, de l'émettrice à la racine }.
+   */
+  async ephemeralCertificate(id, params) {
+    const { cert, keyPem } = await this.createLeaf(id, params)
+    return { certPem: cert.toString('pem'), keyPem, chain: await this.chain(id) }
+  }
+
+  /** Crée un certificat final et sa clé (sans l'enregistrer) : { cert, keyPem }. */
+  async createLeaf(id, params) {
     const authority = await this.load(id)
     if (!KEY_ALGORITHMS.includes(params.keyAlgorithm))
       throw new Error(t('ca.errors.unknownKeyAlgorithm', { name: params.keyAlgorithm }))
@@ -336,20 +366,22 @@ export class CertificateAuthorities {
         rsa: params.keyAlgorithm.startsWith('rsa')
       })
     })
-    return this.recordIssued(id, cert, await exportPrivateKey(keys.privateKey), params.profile)
+    return { cert, keyPem: await exportPrivateKey(keys.privateKey) }
   }
 
   /**
    * Signe une demande (CSR) : sujet et clé publique de la demande ; noms alternatifs de la demande,
    * complétés par ceux saisis. La clé privée reste chez le demandeur.
    */
-  async signRequest(id, { csr, profile, validityDays, role, dns, ips, uris }) {
+  async signRequest(id, { csr, profile, validityDays, role, dns, ips, uris, exactNames, meta }) {
     const authority = await this.load(id)
     const request = await parseRequest(csr)
-    const extra = alternativeNames({ dns, ips, uris })
-    const names = [...request.names.filter((n) => n.type !== 'email'), ...extra].filter(
-      (n, i, all) => all.findIndex((m) => m.type === n.type && m.value === n.value) === i
-    )
+    // `exactNames` (serveur ACME) : exactement les identifiants validés de la commande.
+    const names = exactNames
+      ? exactNames
+      : [...request.names.filter((n) => n.type !== 'email'), ...alternativeNames({ dns, ips, uris })].filter(
+          (n, i, all) => all.findIndex((m) => m.type === n.type && m.value === n.value) === i
+        )
     const { notBefore, notAfter } = validityPeriod(validityDays, authority.cert)
     const cert = await x509.X509CertificateGenerator.create({
       serialNumber: randomSerial(),
@@ -369,7 +401,51 @@ export class CertificateAuthorities {
         rsa: request.rsa
       })
     })
-    return this.recordIssued(id, cert, null, profile)
+    return this.recordIssued(id, cert, null, profile, meta)
+  }
+
+  /**
+   * Range un certificat obtenu d'une autorité externe (client ACME) : `chain` (PEM, du certificat
+   * final à la racine ou à l'intermédiaire). Les autorités de la chaîne sont importées sans clé si
+   * elles ne sont pas déjà présentes ; le certificat est rangé sous son émetteur, avec sa clé.
+   * Retourne { id (autorité émettrice), serial }.
+   */
+  async storeExternal({ chain, keyPem, profile = 'server', meta = {} }) {
+    const certs = chain.map((pem) => toCertificate(pem))
+    if (certs.length < 2) throw new Error(t('ca.errors.acme.noChain'))
+    // Autorités de la chaîne, de la plus haute à l'émettrice : chacune se rattache à la précédente.
+    let issuerId = null
+    for (const cert of certs.slice(1).reverse()) issuerId = await this.ensureAuthority(cert)
+    const leaf = certs[0]
+    const issuer = (await this.list()).find((a) => a.certificate.subject === leaf.issuer)
+    const id = issuer?.id ?? issuerId
+    return { id, serial: await this.recordIssued(id, leaf, keyPem, profile, { source: 'acme', ...meta }) }
+  }
+
+  /** Identifiant d'une autorité présente (même certificat), ou de la même importée sans clé. */
+  async ensureAuthority(cert) {
+    const thumbprint = describe(cert).thumbprint
+    const existing = (await this.list()).find((a) => a.certificate.thumbprint === thumbprint)
+    return existing ? existing.id : (await this.addAuthority(cert, null)).id
+  }
+
+  /**
+   * Note la révocation d'un certificat sans régénérer de CRL (autorité externe : la révocation est
+   * faite par l'autorité, par exemple en ACME).
+   */
+  async markRevoked(id, serial, reason = 'unspecified') {
+    const { file, meta } = await this.issuedMeta(id, serial)
+    meta.revoked = { date: new Date().toISOString(), reason }
+    await fs.writeFile(file, JSON.stringify(meta, null, 2))
+  }
+
+  /** Fiche d'un certificat émis (sans erreur s'il est absent : null). */
+  async issuedInfo(id, serial) {
+    try {
+      return (await this.issuedMeta(id, serial)).meta
+    } catch {
+      return null
+    }
   }
 
   async issuedMeta(id, serial) {
@@ -413,7 +489,11 @@ export class CertificateAuthorities {
       entries: revoked.map((c) => ({
         serialNumber: c.serial,
         revocationDate: new Date(c.revoked.date),
-        reason: REVOCATION_REASONS[c.revoked.reason] || undefined
+        // Motif « non précisé » écrit explicitement : sans motif, la bibliothèque écrirait une liste
+        // d'extensions vide, interdite par la RFC 5280.
+        ...(REVOCATION_REASONS[c.revoked.reason]
+          ? { reason: REVOCATION_REASONS[c.revoked.reason] }
+          : { extensions: [new x509.Extension('2.5.29.21', false, UNSPECIFIED_REASON)] })
       })),
       signingKey: authority.privateKey,
       signingAlgorithm: signingAlgorithm(authority.privateKey),
@@ -423,7 +503,7 @@ export class CertificateAuthorities {
       ]
     })
     const dir = this.dir(id)
-    await fs.writeFile(path.join(dir, 'crl.pem'), crl.toString('pem'))
+    await fs.writeFile(path.join(dir, 'crl.pem'), crlPem(crl))
     await fs.writeFile(path.join(dir, 'authority.json'), JSON.stringify({ ...authority.meta, crlNumber }, null, 2))
     return crl
   }
@@ -450,7 +530,8 @@ export class CertificateAuthorities {
     if (format === 'crl-pem' || format === 'crl-der') {
       const pem = await fs
         .readFile(path.join(dir, 'crl.pem'), 'utf8')
-        .catch(async () => (await this.writeCrl(id)).toString('pem'))
+        .then(standardCrlLabel)
+        .catch(async () => crlPem(await this.writeCrl(id)))
       const name = safeName(describe(await fs.readFile(path.join(dir, 'ca.pem'), 'utf8')).commonName)
       return format === 'crl-pem'
         ? { name: `${name}.crl.pem`, data: pem }
@@ -506,6 +587,16 @@ export class CertificateAuthorities {
     return { pem, certificate: describe(pem) }
   }
 }
+
+/** Motif de révocation « non précisé » (CRLReason ::= ENUMERATED, valeur 0). */
+const UNSPECIFIED_REASON = Buffer.from([0x0a, 0x01, 0x00])
+
+/**
+ * CRL en PEM avec l'en-tête standard « X509 CRL » (RFC 7468) : la bibliothèque écrit « CRL », que
+ * refusent OpenSSL et d'autres outils.
+ */
+const crlPem = (crl) => x509.PemConverter.encode(crl.rawData, 'X509 CRL')
+const standardCrlLabel = (pem) => pem.replace(/-----(BEGIN|END) CRL-----/g, '-----$1 X509 CRL-----')
 
 /** Valeur DER d'un entier positif (extension « numéro de CRL »). */
 function crlNumberValue(n) {

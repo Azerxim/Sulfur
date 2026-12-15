@@ -6,9 +6,13 @@ import * as x509 from '@peculiar/x509'
 import { CA_MODULE } from '../shared/constants'
 import '../shared/locales'
 import { CertificateAuthorities } from './store'
+import { AcmeServer } from './acme/server'
+import { AcmeClient } from './acme/client'
 import { t } from '../shared/i18n'
 
 let store = null
+let acmeServer = null
+let acmeClient = null
 
 const window = () => BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
 
@@ -41,7 +45,9 @@ function hostNames() {
 /**
  * Partie "main" du module Autorité de certification. Canaux : `ca:list`, `ca:authority:*`,
  * `ca:issue`, `ca:sign`, `ca:revoke`, `ca:remove`, `ca:crl`, `ca:details`, `ca:export`,
- * `ca:pickFile`, `ca:openFolder`, `ca:hostNames`. Les autorités et leurs clés sont enregistrées dans
+ * `ca:pickFile`, `ca:openFolder`, `ca:hostNames`, `ca:acme:server:*` (serveur ACME) et
+ * `ca:acme:client:*` (client ACME, signataires externes) ; événements `ca:acme:server:status`,
+ * `ca:acme:server:log`, `ca:acme:client:status`. Les autorités et leurs clés sont enregistrées dans
  * `<dataDir>/authorities` (hors de la configuration exportée).
  */
 export const caMainModule = {
@@ -50,6 +56,48 @@ export const caMainModule = {
   activate(ctx) {
     store = new CertificateAuthorities(join(ctx.dataDir, 'authorities'))
     const list = () => store.list()
+
+    // ACME : serveur adossé à une autorité de Sulfur, et client vers des autorités externes.
+    acmeServer = new AcmeServer({
+      store,
+      dataDir: join(ctx.dataDir, 'acme-server'),
+      onStatus: (status) => ctx.emit('acme:server:status', status),
+      onLog: (entry) => ctx.emit('acme:server:log', entry)
+    })
+    acmeClient = new AcmeClient({
+      store,
+      dataDir: join(ctx.dataDir, 'acme-client'),
+      onStatus: (status) => ctx.emit('acme:client:status', status)
+    })
+    ctx.handle('acme:server:status', () => acmeServer.status())
+    ctx.handle('acme:server:start', (config) => acmeServer.start(config))
+    ctx.handle('acme:server:stop', () => acmeServer.stop())
+    ctx.handle('acme:server:logs', () => acmeServer.logs())
+    ctx.handle('acme:server:clearLogs', () => acmeServer.clearLogs())
+    ctx.handle('acme:server:accounts', async () => {
+      await acmeServer.loadAccounts()
+      return acmeServer.listAccounts()
+    })
+    ctx.handle('acme:client:accounts', () => acmeClient.listAccounts())
+    ctx.handle('acme:client:createAccount', async (params) => ({
+      account: await acmeClient.createAccount(params),
+      accounts: await acmeClient.listAccounts()
+    }))
+    ctx.handle('acme:client:removeAccount', async (id) => {
+      await acmeClient.removeAccount(id)
+      return acmeClient.listAccounts()
+    })
+    ctx.handle('acme:client:status', () => acmeClient.status())
+    ctx.handle('acme:client:order', (params) => acmeClient.order(params))
+    ctx.handle('acme:client:continue', () => acmeClient.continueDns())
+    ctx.handle('acme:client:cancel', () => acmeClient.cancel())
+    ctx.handle('acme:client:renew', async (authorityId, serial) =>
+      acmeClient.order(await acmeClient.renewParams(authorityId, serial))
+    )
+    ctx.handle('acme:client:revoke', async (authorityId, serial, reason) => {
+      await acmeClient.revoke(authorityId, serial, reason)
+      return list()
+    })
 
     ctx.handle('list', list)
     ctx.handle('authority:create', async (params) => ({ id: await store.createAuthority(params), list: await list() }))
@@ -115,5 +163,15 @@ export const caMainModule = {
       const error = await shell.openPath(folder)
       if (error) throw new Error(error)
     })
+  },
+
+  /** Serveur ACME démarré ou commande ACME en cours. */
+  busy() {
+    return !!acmeServer?.running || !!acmeClient?.status()?.running
+  },
+
+  async deactivate() {
+    acmeClient?.cancel()
+    await acmeServer?.stop()
   }
 }

@@ -5,11 +5,17 @@ export default {
     cancel: 'Cancel',
     openFolder: 'Open folder',
     keyAlgorithms: {
-      'ecdsa-p256': 'ECDSA P-256 (recommended)',
-      'ecdsa-p384': 'ECDSA P-384',
-      'rsa-2048': 'RSA 2048',
-      'rsa-3072': 'RSA 3072',
-      'rsa-4096': 'RSA 4096 (slow to generate)'
+      'ml-dsa-87': 'ML-DSA-87 (post-quantum)',
+      'ecdsa-p384': 'ECDSA P-384 (recommended)',
+      'rsa-3072': 'RSA 3072, SHA-384',
+      'rsa-4096': 'RSA 4096, SHA-384 (slow to generate)',
+      'ecdsa-p256': 'ECDSA P-256',
+      'rsa-2048': 'RSA 2048, SHA-256'
+    },
+    keyGroups: {
+      cnsa2: 'Post-Quantum',
+      cnsa1: 'Classical',
+      legacy: 'Compatibility'
     },
     profiles: {
       server: 'TLS server',
@@ -63,6 +69,9 @@ export default {
       organization: 'Organization (O)',
       organizationalUnit: 'Organizational unit (OU)',
       country: 'Country (C, 2 letters)',
+      state: 'State or province (ST)',
+      locality: 'Locality (L)',
+      email: 'Email address (E)',
       validityDays: 'Validity (days)',
       keyAlgorithm: 'Key algorithm'
     },
@@ -75,6 +84,7 @@ export default {
       intermediate: 'Intermediate',
       imported: 'Imported',
       noKey: 'No key',
+      weakKey: 'Key to replace',
       issuedCount: '{count} certificate(s)'
     },
     authority: {
@@ -153,7 +163,7 @@ export default {
       issuing: 'Generating…',
       done: 'Certificate “{name}” issued',
       opcuaRsa:
-        'The usual OPC UA security policies (Basic256Sha256, Aes128/Aes256…) require an RSA key: choose RSA 2048 or more unless the application uses the ECC policies.',
+        'The usual OPC UA security policies (Basic256Sha256, Aes128/Aes256…) require an RSA key: choose RSA 3072 or 4096 (RSA 2048 if the application requires it) unless it uses the ECC policies. OPC UA does not provide for ML-DSA yet.',
       expiredAuthority: 'This authority has expired: it can no longer issue certificates.'
     },
     list: {
@@ -202,6 +212,116 @@ export default {
       copyPem: 'Copy PEM',
       copied: 'Copied'
     },
+    acme: {
+      title: 'ACME: external signers and server',
+      copy: 'Copy',
+      tabs: { client: 'Client (external signers)', server: 'ACME server' },
+      client: {
+        hint: 'Get a certificate from an external ACME authority, as Certbot does: Let’s Encrypt, step-ca, a company ACME authority, or the Sulfur ACME server. The issuing authority is imported without key, and the certificate obtained is stored under it with its key.',
+        accounts: 'ACME accounts',
+        noAccount: 'No account: create one for the chosen ACME authority.',
+        newAccount: 'New account',
+        removeAccount: 'Remove this account',
+        confirmRemove: 'Remove account “{name}” from Sulfur? It stays registered with the ACME server.',
+        account: 'Account',
+        request: 'Request a certificate',
+        dns: 'DNS names',
+        ips: 'IP addresses',
+        challenge: 'Challenge',
+        challenges: {
+          'http-01': 'HTTP-01 (Sulfur answers on the HTTP port)',
+          'dns-01': 'DNS-01 (TXT record to create)'
+        },
+        http01Port: 'HTTP-01 port',
+        http01Hint:
+          'The ACME server requests http://<name>/.well-known/acme-challenge/…: port {port} of this PC must be reachable from it (port 80 for a public authority).',
+        submit: 'Request',
+        cancel: 'Cancel',
+        continueDns: 'Records created: continue',
+        dnsRecords: 'Create these TXT records, wait for them to propagate, then continue:',
+        recordName: 'Name',
+        recordValue: 'Value',
+        result: 'Certificate obtained (no. {serial}) and stored under its issuing authority.',
+        showResult: 'Show',
+        cancelled: 'Order cancelled',
+        renew: 'Renew (ACME)',
+        revokeAcme: 'Revoke with the ACME authority',
+        confirmRevoke: 'Revoke “{name}” with the ACME authority? This cannot be undone.',
+        steps: {
+          order: 'Order: {names}',
+          http01: 'HTTP-01 challenges served on port {port}',
+          dns01: '{count} TXT record(s) to create',
+          validating: 'The authority is validating the challenges…',
+          finalize: 'Generating the key ({algorithm}) and finalizing',
+          download: 'Downloading the certificate',
+          done: 'Certificate obtained (no. {serial})'
+        },
+        form: {
+          title: 'New ACME account',
+          name: 'Account name',
+          directory: 'ACME authority',
+          presets: {
+            letsencrypt: 'Let’s Encrypt',
+            letsencryptStaging: 'Let’s Encrypt (staging)',
+            sulfur: 'Sulfur ACME server (running)',
+            custom: 'Other (directory URL)'
+          },
+          directoryUrl: 'Directory URL',
+          email: 'Contact email address',
+          agree: 'I accept the terms of service of the ACME authority',
+          eab: 'External account binding (EAB), if the authority requires it',
+          eabKid: 'Key identifier (kid)',
+          eabHmacKey: 'HMAC key (base64url)',
+          trust: 'ACME server certificate',
+          trustSystem: 'Checked against the system authorities',
+          trustAuthority: 'Checked against the Sulfur authority “{name}”',
+          trustInsecure: 'Not checked (tests only)',
+          submit: 'Create the account'
+        }
+      },
+      server: {
+        hint: 'Sulfur authorities issue certificates over ACME: Certbot, acme.sh, cert-manager or a compatible device get and renew their certificates automatically.',
+        authority: 'Signing authority',
+        host: 'Listening address',
+        port: 'Port',
+        tls: 'HTTPS (certificate signed by the chosen authority)',
+        recommendedKeys: 'Recommended keys only (Post-Quantum or Classical: refuse P-256 and RSA 2048)',
+        weakKey:
+          'Key refused: only recommended keys are accepted (ML-DSA-87, ECDSA P-384 or P-521, RSA 3072 or more). With Certbot: --key-type ecdsa --elliptic-curve secp384r1.',
+        validation: 'Request validation',
+        validationModes: {
+          challenges: 'HTTP-01 / DNS-01 challenges checked',
+          auto: 'Automatic, no challenge (tests)'
+        },
+        http01Port: 'Port requested for HTTP-01',
+        validityDays: 'Certificate validity (days)',
+        profile: 'Certificate profile',
+        start: 'Start',
+        stop: 'Stop',
+        running: 'Running: {url}',
+        stoppedState: 'Stopped',
+        directory: 'Directory',
+        accounts: '{count} account(s)',
+        certbot: 'Example with Certbot:',
+        certbotHint:
+          'Certbot must trust the authority: export its chain (Export → Certificate and chain) and point REQUESTS_CA_BUNDLE to it.',
+        log: 'Log',
+        clearLog: 'Clear',
+        noLog: 'No request yet.',
+        started: 'ACME server started: {url}',
+        stopped: 'ACME server stopped',
+        accountCreated: 'Account created: {id} ({contact})',
+        orderCreated: 'Order {id}: {names} ({mode})',
+        modes: { challenges: 'challenges checked', auto: 'automatic validation' },
+        http01Status: 'HTTP response {status}',
+        http01Mismatch: 'wrong HTTP-01 response',
+        dns01Missing: 'TXT record missing or wrong',
+        challengeValid: '{type} challenge passed for {name}',
+        challengeInvalid: '{type} challenge failed for {name}: {error}',
+        issued: 'Certificate {serial} issued: {names}',
+        revoked: 'Certificate {serial} revoked ({reason})'
+      }
+    },
     errors: {
       unknownKeyAlgorithm: 'Unknown key algorithm: {name}',
       keyEncrypted: 'The private key is encrypted: enter its password',
@@ -209,6 +329,8 @@ export default {
       unsupportedKey: 'Unsupported key type: {type}',
       missingCommonName: 'Enter the common name (CN)',
       invalidCountry: 'Country: two letters (ISO 3166 code, e.g. FR)',
+      invalidEmail: 'Invalid email address (ASCII characters, name@domain form)',
+      fieldTooLong: '{field} field too long: {max} characters at most',
       invalidDns: 'Invalid DNS name: {value}',
       invalidIp: 'Invalid IP address: {value}',
       invalidUri: 'Invalid URI: {value}',
@@ -226,6 +348,37 @@ export default {
       alreadyImported: 'This authority is already present',
       noAuthorityKey:
         'This authority was imported without its private key: it cannot sign. Import it again with its key.',
+      acme: {
+        noChain: 'The ACME server did not provide the chain of the issuing authority',
+        chooseAuthority: 'Choose the authority that signs the certificates',
+        invalidPort: 'Invalid port (1 to 65535)',
+        invalidValidity: 'Invalid validity (1 to 3650 days)',
+        portInUse: 'Port {port} is already in use',
+        portDenied: 'Access to port {port} denied',
+        timeout: 'No response from {url}',
+        untrusted:
+          'ACME server certificate not recognized ({url}): choose the trusted authority of the account. {message}',
+        unreachable: 'ACME server unreachable ({url}): {message}',
+        badDirectory: 'Invalid ACME directory: {url}',
+        noNonce: 'The ACME server did not provide a replay nonce',
+        badNonce: 'Replay nonce refused by the ACME server',
+        unknownAccount: 'Unknown ACME account',
+        invalidDirectory: 'Invalid directory URL (http:// or https://)',
+        mustAgree: 'Accept the terms of service of the ACME authority ({url})',
+        eabRequired: 'This authority requires an external account binding (EAB): enter its key identifier and HMAC key',
+        noLocation: 'Incomplete response from the ACME server (resource location missing)',
+        busy: 'An ACME order is already running',
+        noIdentifier: 'Enter at least one DNS name or IP address',
+        dnsForIp: 'The DNS-01 challenge does not apply to IP addresses: choose HTTP-01',
+        wildcardNeedsDns: 'A wildcard name (*.) requires the DNS-01 challenge',
+        notWaiting: 'No order is waiting for DNS records',
+        noChallenge: 'The authority does not offer the {type} challenge for {name}',
+        challengeFailed: 'Challenge failed for {name}: {detail}',
+        orderState: 'Order in state “{status}”',
+        pollTimeout: 'The ACME authority did not answer in time',
+        http01Port: 'Cannot listen on HTTP-01 port {port} ({message})',
+        notAcme: 'This certificate was not obtained over ACME'
+      },
       p12: {
         invalid: 'Unreadable or damaged PKCS#12 file',
         wrongPassword: 'Wrong PKCS#12 file password',

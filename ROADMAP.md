@@ -14,7 +14,8 @@ dates. Items further down are less certain and may change.
 - [X] **Modbus TCP** module: server (four tables, typed simulated points) and client (decoding, polling);
   Modbus/TCP Security (mutual TLS, role-based authorization), IP allow list, rate limiting,
   read-only mode, security log
-- [X] Information page (IP addresses, system), Settings page
+- [X] Information page (IP addresses, system; on Windows as administrator, network adapter
+  settings: enabled state, DHCP or static addresses, gateway, DNS), Settings page
 - [X] English (default) and French, light and dark themes, collapsible sections
 
 ## Stabilization
@@ -137,7 +138,9 @@ Cross-cutting tools that serve every module and make it easier to set up a test 
   existing authority (certificate and key, certificate only as read-only, current or older PKCS#12
   file), issuance by profile (TLS server / client, OPC UA application, Modbus/TCP
   Security with role), CSR signing, revocation and CRL, PEM / DER / chain / PKCS#12 export, without
-  going through OpenSSL
+  going through OpenSSL; ACME: client (external signers such as Let's Encrypt or step-ca, HTTP-01 /
+  DNS-01 challenges, renewal, revocation) and server (Certbot and compatible devices get their
+  certificates from Sulfur authorities)
   - [ ] direct installation of the issued certificates in the stores of the Sulfur modules
 - [X] **Network explorer**: targets restricted to the private networks (10.0.0.0/8,
   172.16.0.0/12, 192.168.0.0/16): addresses, CIDR networks, ranges and host names are checked, the
@@ -212,7 +215,7 @@ Simpler protocols, quick to deliver, useful to supervise and integrate equipment
   - [X] Bulk tab: bulk changes to the tags selected by a regular expression (write with captured
     groups, invert, increment), filterable preview, confirmation and undo of the last operation,
     presets, CSV import / export, help writing expressions (cheat sheet, wildcards, picking in the
-    tree)
+    tree), optional write to every powered-on instance of every connected PC
   - [ ] Forcing: value written again on every read cycle so it stays fixed whatever the program does
   - [ ] Access to data blocks by address (`DB1.DBW0`), in addition to the I, Q and M areas
   - [ ] Synchronized / single-step mode: simulation time speed, pause, cycle by cycle
@@ -227,10 +230,17 @@ Simpler protocols, quick to deliver, useful to supervise and integrate equipment
   - [ ] Automatic reconnection of the PowerShell bridge after an unexpected stop (increasing delay
     between attempts)
   - [ ] Reads split into batches for tables of several thousand tags
-- [ ] **Siemens S7 Enhanced** *(additional)*: S7CommPlus protocol of the S7-1200 / S7-1500 (firmware
-  V4 and later): symbolic access to optimized data blocks (no PUT / GET to enable), browsing of the
-  PLC tags, secure communication (TLS) of recent firmware; extends the Siemens S7 module (own page
-  until module extensions are available, then a tab of the Siemens S7 module)
+- [X] **Siemens S7 Enhanced** *(additional)*: S7CommPlus protocol of the S7-1500 (firmware V2.9 and
+  later) and S7-1200 (V4.5 and later) over TLS 1.3: symbolic access to optimized data blocks and PLC
+  tags (no PUT / GET to enable), browsing of the blocks, structures and arrays, password
+  authentication, CPU certificate pinning, RUN / STOP, monitoring published as points; simulated
+  PLC (optimized blocks, I / Q / M areas, generators, protection levels, simulator faults).
+  S7CommPlus tab of the Siemens S7 module page (module extensions), any number of simulated PLCs
+  and clients (version 0.2, SDK 1.2)
+  - [ ] tests with a real CPU and PLCSim Advanced
+  - [ ] subscriptions instead of periodic polling, alarms
+  - [ ] DTL, Date_And_Time, LDT, LTOD, S5Time types, multi-dimension arrays, arrays of structures
+    in the simulated PLC
 - [ ] **EtherNet/IP (CIP)** *(additional)*: Rockwell / Allen-Bradley controllers
 - [ ] **BACnet/IP** *(additional)*: building automation (HVAC, lighting)
 - [ ] **OPC UA PubSub** *(additional)*: publish / subscribe mode of OPC UA, as an extension of the OPC UA module

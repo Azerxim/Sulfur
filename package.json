@@ -1,6 +1,6 @@
 {
   "name": "sulfur",
-  "version": "0.7.1-dev",
+  "version": "0.8.0-dev.1",
   "description": "Sulfur - application de simulation modulaire (Electron + React + TailwindCSS)",
   "main": "./out/main/index.js",
   "desktopName": "sulfur.desktop",

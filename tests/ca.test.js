@@ -253,3 +253,56 @@ describe('Révocation', () => {
     expect(await errorOf(store.exportFile(issuingId, serial, 'cert-pem'))).toMatch(/Unknown certificate/)
   })
 })
+
+describe('Nom des autorités', () => {
+  it('écrit tous les champs du nom, repris comme émetteur des certificats signés', async () => {
+    const other = new CertificateAuthorities(`${tmp.dir}/names`)
+    const id = await other.createAuthority({
+      commonName: 'Racine complète',
+      organization: 'Sulfur',
+      organizationalUnit: 'Essais',
+      country: 'fr',
+      state: 'Auvergne-Rhône-Alpes',
+      locality: 'Lyon',
+      email: 'pki@example.org',
+      validityDays: 30,
+      keyAlgorithm: 'ecdsa-p256'
+    })
+    const [root] = await other.list()
+    expect(root.certificate.subject).toBe(
+      'C=FR, ST=Auvergne-Rhône-Alpes, L=Lyon, O=Sulfur, OU=Essais, CN=Racine complète, E=pki@example.org'
+    )
+    expect(root.certificate.subjectFields).toEqual({
+      country: 'FR',
+      state: 'Auvergne-Rhône-Alpes',
+      locality: 'Lyon',
+      organization: 'Sulfur',
+      organizationalUnit: 'Essais',
+      commonName: 'Racine complète',
+      email: 'pki@example.org'
+    })
+    const serial = await other.issue(id, {
+      profile: 'server',
+      commonName: 'plc.local',
+      dns: 'plc.local',
+      validityDays: 10,
+      keyAlgorithm: 'ecdsa-p256'
+    })
+    const [entry] = (await other.list())[0].issued.filter((i) => i.serial === serial)
+    expect(entry.certificate.issuer).toBe(root.certificate.subject)
+    // OpenSSL relit le même nom (adresse e-mail comprise).
+    const pem = (await other.exportFile(id, null, 'cert-pem')).data
+    expect(new X509Certificate(pem).subject).toContain('emailAddress=pki@example.org')
+  })
+
+  it('refuse une adresse e-mail, un pays ou un champ invalides', async () => {
+    const other = new CertificateAuthorities(`${tmp.dir}/names-invalid`)
+    const create = (fields) =>
+      other.createAuthority({ commonName: 'X', validityDays: 1, keyAlgorithm: 'ecdsa-p256', ...fields })
+    expect(await errorOf(create({ email: 'pas une adresse' }))).toMatch(/email/)
+    expect(await errorOf(create({ email: 'été@exemple.fr' }))).toMatch(/email/)
+    expect(await errorOf(create({ country: 'FRA' }))).toMatch(/two letters/)
+    expect(await errorOf(create({ organization: 'O'.repeat(65) }))).toBe('O field too long: 64 characters at most')
+    expect(await other.list()).toEqual([])
+  })
+})

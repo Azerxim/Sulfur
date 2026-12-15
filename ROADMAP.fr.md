@@ -15,7 +15,8 @@ sans date fixée. Plus un élément est bas dans la liste, moins il est certain 
 - [X] Module **Modbus TCP** : serveur (quatre tables, points simulés typés) et client (décodage,
   scrutation) ; Modbus/TCP Security (TLS mutuel, autorisation par rôle), liste blanche d'adresses IP,
   limitation de débit, mode lecture seule, journal de sécurité
-- [X] Page Informations (adresses IP, système), page Paramètres
+- [X] Page Informations (adresses IP, système ; sous Windows en administrateur, réglage des cartes
+  réseau : activation, DHCP ou adresses fixes, passerelle, DNS), page Paramètres
 - [X] Anglais (par défaut) et français, thèmes clair et sombre, sections réductibles
 
 ## Stabilisation
@@ -141,7 +142,9 @@ Outils transverses qui servent à tous les modules et facilitent la mise en plac
   d'une autorité existante (certificat et clé, certificat seul en lecture seule, fichier PKCS#12
   actuel ou ancien), émission par profil (serveur / client TLS, application OPC UA,
   Modbus/TCP Security avec rôle), signature de CSR, révocation et CRL, export PEM / DER / chaîne /
-  PKCS#12, sans passer par OpenSSL
+  PKCS#12, sans passer par OpenSSL ; ACME : client (signataires externes comme Let's Encrypt ou
+  step-ca, défis HTTP-01 / DNS-01, renouvellement, révocation) et serveur (Certbot et équipements
+  compatibles obtiennent leurs certificats des autorités de Sulfur)
   - [ ] installation directe des certificats émis dans les magasins des modules de Sulfur
 - [X] **Explorateur réseau** : cibles limitées aux réseaux privés (10.0.0.0/8, 172.16.0.0/12,
   192.168.0.0/16) : adresses, réseaux CIDR, plages et noms d'hôte vérifiés, réseaux privés du PC
@@ -221,7 +224,8 @@ Protocoles plus simples, rapides à livrer, utiles pour superviser et intégrer 
   - [X] Onglet Bulk : modifications groupées des variables choisies par expression régulière
     (écriture avec groupes capturés, inversion, incrément), aperçu filtrable, confirmation et
     annulation de la dernière opération, préréglages, import / export CSV, aide à l'écriture des
-    expressions (aide-mémoire, jokers, choix dans l'arborescence)
+    expressions (aide-mémoire, jokers, choix dans l'arborescence), écriture facultative sur toutes
+    les instances sous tension de tous les PC connectés
   - [ ] Forçage : valeur réécrite à chaque cycle de lecture pour rester figée malgré le programme
   - [ ] Accès aux blocs de données par adresse (`DB1.DBW0`), en plus des zones I, Q et M
   - [ ] Mode synchronisé / pas à pas : vitesse du temps de simulation, pause, cycle par cycle
@@ -237,11 +241,18 @@ Protocoles plus simples, rapides à livrer, utiles pour superviser et intégrer 
   - [ ] Reconnexion automatique du pont PowerShell après un arrêt imprévu (délai croissant entre
     les tentatives)
   - [ ] Lecture découpée en lots pour les tables de plusieurs milliers de variables
-- [ ] **Siemens S7 Enhanced** *(additionnel)* : protocole S7CommPlus des S7-1200 / S7-1500 (firmware
-  V4 et suivants) : accès symbolique aux blocs de données optimisés (sans activer PUT / GET),
-  navigation dans les variables de l'automate, communication sécurisée (TLS) des firmwares récents ;
-  en extension du module Siemens S7 (page propre en attendant les extensions de modules, puis onglet
-  du module Siemens S7)
+- [X] **Siemens S7 Enhanced** *(additionnel)* : protocole S7CommPlus des S7-1500 (firmware V2.9 et
+  suivants) et S7-1200 (V4.5 et suivants) sur TLS 1.3 : accès symbolique aux blocs de données
+  optimisés et aux variables API (sans activer PUT / GET), exploration des blocs, structures et
+  tableaux, authentification par mot de passe, certificat de la CPU épinglable, RUN / STOP,
+  surveillance publiée comme points ; automate simulé (blocs optimisés, zones I / Q / M,
+  générateurs, niveaux de protection, défauts du simulateur). Onglet S7CommPlus de la page du
+  module Siemens S7 (extensions de modules), automates simulés et clients en nombre libre
+  (version 0.2, SDK 1.2)
+  - [ ] essais avec une CPU réelle et PLCSim Advanced
+  - [ ] abonnements à la place de l'interrogation périodique, alarmes
+  - [ ] types DTL, Date_And_Time, LDT, LTOD, S5Time, tableaux à plusieurs dimensions, tableaux de
+    structures dans l'automate simulé
 - [ ] **EtherNet/IP (CIP)** *(additionnel)* : automates Rockwell / Allen-Bradley
 - [ ] **BACnet/IP** *(additionnel)* : gestion technique du bâtiment (CVC, éclairage)
 - [ ] **OPC UA PubSub** *(additionnel)* : mode publication / abonnement d'OPC UA, en extension du module OPC UA

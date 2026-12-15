@@ -12,11 +12,20 @@ const DAY = 86_400_000
 
 /** Paramètres WebCrypto de chaque algorithme de clé (génération, import, signature). */
 const ALGORITHMS = {
-  'ecdsa-p256': { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' },
+  'ml-dsa-87': { name: 'ML-DSA-87' },
   'ecdsa-p384': { name: 'ECDSA', namedCurve: 'P-384', hash: 'SHA-384' },
-  'rsa-2048': rsa(2048),
   'rsa-3072': rsa(3072),
-  'rsa-4096': rsa(4096)
+  'rsa-4096': rsa(4096),
+  'ecdsa-p256': { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' },
+  'rsa-2048': rsa(2048)
+}
+
+/**
+ * Hachage des signatures RSA : SHA-384 à partir de 3072 bits (CNSA 1.0) ;
+ * SHA-256 pour RSA 2048, gardé pour les équipements anciens (politiques OPC UA en SHA-256).
+ */
+function rsaHash(modulusLength) {
+  return modulusLength >= 3072 ? 'SHA-384' : 'SHA-256'
 }
 
 function rsa(modulusLength) {
@@ -24,9 +33,12 @@ function rsa(modulusLength) {
     name: 'RSASSA-PKCS1-v1_5',
     modulusLength,
     publicExponent: new Uint8Array([1, 0, 1]),
-    hash: 'SHA-256'
+    hash: rsaHash(modulusLength)
   }
 }
+
+/** Clés ML-DSA (FIPS 204) : type de clé Node → algorithme WebCrypto. */
+const ML_DSA = { 'ml-dsa-44': 'ML-DSA-44', 'ml-dsa-65': 'ML-DSA-65', 'ml-dsa-87': 'ML-DSA-87' }
 
 /** Courbes OpenSSL → WebCrypto. */
 const CURVES = { prime256v1: 'P-256', secp384r1: 'P-384', secp521r1: 'P-521' }
@@ -80,8 +92,11 @@ export async function importPrivateKey(pem, passphrase) {
     )
   }
   let algorithm
-  if (key.asymmetricKeyType === 'rsa') algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
-  else if (key.asymmetricKeyType === 'ec') {
+  if (key.asymmetricKeyType === 'rsa') {
+    algorithm = { name: 'RSASSA-PKCS1-v1_5', hash: rsaHash(key.asymmetricKeyDetails?.modulusLength ?? 2048) }
+  } else if (ML_DSA[key.asymmetricKeyType]) {
+    algorithm = { name: ML_DSA[key.asymmetricKeyType] }
+  } else if (key.asymmetricKeyType === 'ec') {
     const namedCurve = CURVES[key.asymmetricKeyDetails?.namedCurve]
     if (!namedCurve) throw new Error(t('ca.errors.unsupportedKey', { type: key.asymmetricKeyDetails?.namedCurve }))
     algorithm = { name: 'ECDSA', namedCurve, hash: CURVE_HASH[namedCurve] }
@@ -100,22 +115,44 @@ export function keyMatches(keyObject, certificate) {
 /** Algorithme de signature d'une clé privée d'autorité (hachage adapté à la courbe). */
 export function signingAlgorithm(privateKey) {
   const { algorithm } = privateKey
+  if (algorithm.name.startsWith('ML-DSA')) return { name: algorithm.name }
   if (algorithm.name === 'ECDSA') return { name: 'ECDSA', hash: CURVE_HASH[algorithm.namedCurve] ?? 'SHA-256' }
   return { name: algorithm.name, hash: algorithm.hash?.name ?? 'SHA-256' }
 }
 
-/** Nom distinctif à partir des champs du formulaire (CN obligatoire). */
-export function subjectName({ commonName, organization, organizationalUnit, country, locality }) {
-  const cn = String(commonName ?? '').trim()
-  if (!cn) throw new Error(t('ca.errors.missingCommonName'))
-  const c = String(country ?? '').trim()
-  if (c && !/^[A-Za-z]{2}$/.test(c)) throw new Error(t('ca.errors.invalidCountry'))
+/**
+ * Attributs du nom distinctif, dans l'ordre d'écriture (celui d'OpenSSL) : champ du formulaire,
+ * attribut X.500 et longueur maximale (bornes de X.520 / RFC 5280).
+ */
+export const NAME_FIELDS = [
+  ['country', 'C', 2],
+  ['state', 'ST', 128],
+  ['locality', 'L', 128],
+  ['organization', 'O', 64],
+  ['organizationalUnit', 'OU', 64],
+  ['commonName', 'CN', 64],
+  ['email', 'E', 255]
+]
+
+/**
+ * Nom distinctif à partir des champs du formulaire : CN obligatoire ; pays (C), région (ST), ville
+ * (L), organisation (O), unité (OU) et adresse e-mail (E) facultatifs.
+ */
+export function subjectName(fields) {
+  const values = Object.fromEntries(NAME_FIELDS.map(([key]) => [key, String(fields[key] ?? '').trim()]))
+  if (!values.commonName) throw new Error(t('ca.errors.missingCommonName'))
+  if (values.country && !/^[A-Za-z]{2}$/.test(values.country)) throw new Error(t('ca.errors.invalidCountry'))
+  // Adresse e-mail : IA5String (ASCII), forme « nom@domaine ».
+  if (values.email && !/^[\x21-\x3f\x41-\x7e]+@[\x21-\x3f\x41-\x7e]+$/.test(values.email)) {
+    throw new Error(t('ca.errors.invalidEmail'))
+  }
   const name = []
-  if (c) name.push({ C: [c.toUpperCase()] })
-  if (String(locality ?? '').trim()) name.push({ L: [locality.trim()] })
-  if (String(organization ?? '').trim()) name.push({ O: [organization.trim()] })
-  if (String(organizationalUnit ?? '').trim()) name.push({ OU: [organizationalUnit.trim()] })
-  name.push({ CN: [cn] })
+  for (const [key, attribute, max] of NAME_FIELDS) {
+    const value = key === 'country' ? values.country.toUpperCase() : values[key]
+    if (!value) continue
+    if (value.length > max) throw new Error(t('ca.errors.fieldTooLong', { field: attribute, max }))
+    name.push({ [attribute]: [value] })
+  }
   return new x509.Name(name)
 }
 
@@ -134,6 +171,9 @@ export const splitList = (value) =>
 
 const DNS_NAME =
   /^(\*\.)?([a-zA-Z0-9_]([a-zA-Z0-9_-]{0,61}[a-zA-Z0-9_])?\.)*[a-zA-Z0-9_]([a-zA-Z0-9_-]{0,61}[a-zA-Z0-9_])?$/
+
+/** Nom DNS valide (joker « *. » en tête accepté). */
+export const isDnsName = (value) => DNS_NAME.test(String(value))
 
 /** Noms alternatifs validés : [{ type: 'dns' | 'ip' | 'url', value }]. */
 export function alternativeNames({ dns, ips, uris }) {
@@ -199,9 +239,14 @@ export async function authorityExtensions(publicKey, issuerCert, pathLength) {
 export async function leafExtensions({ profile, publicKey, issuerCert, names, role, rsa: isRsa }) {
   if (!PROFILES.includes(profile)) throw new Error(t('ca.errors.unknownProfile', { profile }))
   const { KeyUsageFlags: K, ExtendedKeyUsage: E } = x509
-  let usages = K.digitalSignature | (isRsa ? K.keyEncipherment : K.keyAgreement)
+  // Clé ML-DSA : signature seulement (ni chiffrement, ni accord de clé).
+  const signOnly = publicKey.algorithm?.name?.startsWith('ML-DSA')
+  let usages = K.digitalSignature | (signOnly ? 0 : isRsa ? K.keyEncipherment : K.keyAgreement)
   if (profile === 'opcua')
-    usages = K.digitalSignature | K.nonRepudiation | (isRsa ? K.keyEncipherment | K.dataEncipherment : K.keyAgreement)
+    usages =
+      K.digitalSignature |
+      K.nonRepudiation |
+      (signOnly ? 0 : isRsa ? K.keyEncipherment | K.dataEncipherment : K.keyAgreement)
   const eku = {
     server: [E.serverAuth],
     client: [E.clientAuth],
@@ -225,10 +270,32 @@ export async function leafExtensions({ profile, publicKey, issuerCert, names, ro
 /** Description d'une clé publique : « ECDSA P-256 », « RSA 2048 ». */
 function describeKey(cert) {
   const alg = cert.publicKey.algorithm
+  if (alg.name?.startsWith('ML-DSA')) return alg.name
   if (alg.name === 'ECDSA' || alg.name === 'ECDH') return `ECDSA ${alg.namedCurve}`
   if (alg.modulusLength) return `RSA ${alg.modulusLength}`
   const key = createPublicKey({ key: Buffer.from(cert.publicKey.rawData), format: 'der', type: 'spki' })
   return key.asymmetricKeyType === 'rsa' ? `RSA ${key.asymmetricKeyDetails.modulusLength}` : key.asymmetricKeyType
+}
+
+/**
+ * Groupe d'une clé publique (SPKI DER) : 'cnsa2' (ML-DSA-87), 'cnsa1' (ECDSA P-384 / P-521, RSA
+ * 3072 bits ou plus, ML-DSA-44 / 65) ou 'legacy' (P-256, RSA 2048, autres : à remplacer).
+ */
+export function publicKeyStatus(spki) {
+  let key
+  try {
+    key = createPublicKey({ key: Buffer.from(spki), format: 'der', type: 'spki' })
+  } catch {
+    return 'legacy'
+  }
+  const type = key.asymmetricKeyType
+  if (type === 'ml-dsa-87') return 'cnsa2'
+  if (type === 'ml-dsa-44' || type === 'ml-dsa-65') return 'cnsa1'
+  if (type === 'ec')
+    return ['secp384r1', 'secp521r1'].includes(key.asymmetricKeyDetails?.namedCurve) ? 'cnsa1' : 'legacy'
+  if (type === 'rsa' || type === 'rsa-pss')
+    return (key.asymmetricKeyDetails?.modulusLength ?? 0) >= 3072 ? 'cnsa1' : 'legacy'
+  return 'legacy'
 }
 
 /** Résumé d'un certificat (PEM ou DER) pour l'interface. */
@@ -241,8 +308,13 @@ export function describe(input) {
   const eku = cert.getExtension(x509.ExtendedKeyUsageExtension)
   const names = san?.names.items.map((n) => ({ type: n.type, value: n.value })) ?? []
   const cn = cert.subjectName.getField('CN')[0]
+  // Champs du sujet (formulaire) : reprises par une intermédiaire créée sous cette autorité.
+  const subjectFields = Object.fromEntries(
+    NAME_FIELDS.map(([key, attribute]) => [key, cert.subjectName.getField(attribute)[0] ?? ''])
+  )
   return {
     subject: cert.subject,
+    subjectFields,
     commonName: cn ?? cert.subject,
     issuer: cert.issuer,
     serial: cert.serialNumber.toLowerCase(),

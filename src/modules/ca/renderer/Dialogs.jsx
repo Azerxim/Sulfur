@@ -3,7 +3,14 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faCopy, faDownload, faFileArrowUp } from '@fortawesome/free-solid-svg-icons'
 import { Button, Checkbox, ErrorBanner, Field, Input, Modal, Select, Tabs } from '@azerxim/sulfur-sdk/ui'
 import { formatDate } from '@azerxim/sulfur-sdk'
-import { DEFAULT_AUTHORITY, EXPORT_FORMATS, KEY_ALGORITHMS, REVOCATION_REASONS } from '../shared/constants'
+import {
+  DEFAULT_AUTHORITY,
+  EXPORT_FORMATS,
+  KEY_ALGORITHM_STATUS,
+  KEY_ALGORITHMS,
+  KEY_STATUSES,
+  REVOCATION_REASONS
+} from '../shared/constants'
 import { caApi } from './api'
 import { t } from '../shared/i18n'
 
@@ -33,9 +40,54 @@ export function TextArea({ className = '', ...props }) {
   return <textarea spellCheck={false} className={`${textareaClass} ${className}`} {...props} />
 }
 
+/**
+ * Choix de l'algorithme de clé, groupé : post-quantique (CNSA 2.0), classique admis en transition
+ * (CNSA 1.0), compatibilité à remplacer.
+ */
+export function KeyAlgorithmSelect({ value, onChange }) {
+  return (
+    <Select value={value} onChange={(e) => onChange(e.target.value)}>
+      {KEY_STATUSES.map((status) => (
+        <optgroup key={status} label={t(`ca.keyGroups.${status}`)}>
+          {KEY_ALGORITHMS.filter((k) => KEY_ALGORITHM_STATUS[k] === status).map((k) => (
+            <option key={k} value={k}>
+              {t(`ca.keyAlgorithms.${k}`)}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </Select>
+  )
+}
+
+/**
+ * Statut d'une clé existante (description « ECDSA P-384 », « RSA 2048 », « ML-DSA-87 »…) :
+ * 'cnsa2', 'cnsa1' ou 'legacy' (à remplacer).
+ */
+export function keyStatusOf(description) {
+  const text = String(description ?? '')
+  if (text === 'ML-DSA-87') return 'cnsa2'
+  if (/^ML-DSA/.test(text)) return 'cnsa1'
+  if (/^ECDSA P-(384|521)$/.test(text)) return 'cnsa1'
+  const rsa = text.match(/^RSA (\d+)$/)
+  if (rsa) return Number(rsa[1]) >= 3072 ? 'cnsa1' : 'legacy'
+  return 'legacy'
+}
+
 /** Création d'une autorité racine, ou intermédiaire signée par `parent`. */
+/** Champs du nom de l'autorité, hors CN (repris de l'autorité parente pour une intermédiaire). */
+const INHERITED_FIELDS = ['organization', 'organizationalUnit', 'country', 'state', 'locality', 'email']
+
+/** Champs du nom repris de l'autorité `parent` (sujet de son certificat). */
+const inheritedFrom = (parent) =>
+  parent ? Object.fromEntries(INHERITED_FIELDS.map((key) => [key, parent.certificate.subjectFields?.[key] ?? ''])) : {}
+
 export function CreateAuthorityDialog({ authorities, parentId, onClose, onCreated }) {
-  const [form, setForm] = useState({ ...DEFAULT_AUTHORITY, parentId: parentId ?? '' })
+  const [form, setForm] = useState(() => ({
+    ...DEFAULT_AUTHORITY,
+    ...inheritedFrom(authorities.find((a) => a.id === parentId)),
+    parentId: parentId ?? ''
+  }))
   const { busy, error, setError, run } = useAction()
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
   // Parents possibles : autorités valides qui ont leur clé et peuvent avoir des intermédiaires.
@@ -58,7 +110,15 @@ export function CreateAuthorityDialog({ authorities, parentId, onClose, onCreate
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-4">
           <Field label={t('ca.create.parent')} className="col-span-2">
-            <Select value={form.parentId} onChange={(e) => set({ parentId: e.target.value })}>
+            <Select
+              value={form.parentId}
+              onChange={(e) =>
+                set({
+                  parentId: e.target.value,
+                  ...inheritedFrom(authorities.find((a) => a.id === e.target.value))
+                })
+              }
+            >
               <option value="">{t('ca.create.noParent')}</option>
               {parents.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -84,6 +144,21 @@ export function CreateAuthorityDialog({ authorities, parentId, onClose, onCreate
               onChange={(e) => set({ country: e.target.value })}
             />
           </Field>
+          <Field label={t('ca.fields.state')}>
+            <Input maxLength={128} value={form.state} onChange={(e) => set({ state: e.target.value })} />
+          </Field>
+          <Field label={t('ca.fields.locality')}>
+            <Input maxLength={128} value={form.locality} onChange={(e) => set({ locality: e.target.value })} />
+          </Field>
+          <Field label={t('ca.fields.email')}>
+            <Input
+              type="email"
+              maxLength={255}
+              placeholder="pki@example.org"
+              value={form.email}
+              onChange={(e) => set({ email: e.target.value })}
+            />
+          </Field>
           <Field label={t('ca.fields.validityDays')}>
             <Input
               type="number"
@@ -92,14 +167,8 @@ export function CreateAuthorityDialog({ authorities, parentId, onClose, onCreate
               onChange={(e) => set({ validityDays: Number(e.target.value) })}
             />
           </Field>
-          <Field label={t('ca.fields.keyAlgorithm')} className="col-span-2">
-            <Select value={form.keyAlgorithm} onChange={(e) => set({ keyAlgorithm: e.target.value })}>
-              {KEY_ALGORITHMS.map((k) => (
-                <option key={k} value={k}>
-                  {t(`ca.keyAlgorithms.${k}`)}
-                </option>
-              ))}
-            </Select>
+          <Field label={t('ca.fields.keyAlgorithm')}>
+            <KeyAlgorithmSelect value={form.keyAlgorithm} onChange={(keyAlgorithm) => set({ keyAlgorithm })} />
           </Field>
         </div>
         <p className="text-xs text-slate-500">
