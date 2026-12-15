@@ -25,7 +25,6 @@ src/
 │   ├── network-adapters.js  # Cartes réseau Windows : lecture et modification (PowerShell)
 │   ├── updater.js           # Mises à jour automatiques (electron-updater)
 │   ├── ai-control.js        # Pilotage par une IA : serveur MCP (Paramètres → Pilotage IA)
-│   ├── mcp-servers.js       # Serveurs MCP installés : lancement, arrêt, test (section MCP)
 │   └── releases.js          # Notes de version
 ├── preload/index.js         # Pont sécurisé : window.sulfur.invoke / on
 ├── renderer/                # Interface React

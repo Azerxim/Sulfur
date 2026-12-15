@@ -15,7 +15,6 @@ import ftp from '@modules/ftp/renderer'
 import proxy from '@modules/proxy/renderer'
 import coap from '@modules/coap/renderer'
 import mcp from '@modules/mcp/renderer'
-import mcpServers from './pages/mcp'
 import simulator from '@modules/simulator/renderer'
 import trends from '@modules/trends/renderer'
 import ca from '@modules/ca/renderer'
@@ -30,9 +29,7 @@ import serial from '@modules/serial/renderer'
 export const moduleGroups = [
   { id: 'automation', modules: [opcua, modbus, s7, plcsim] },
   { id: 'it', modules: [http, ntp, mqtt, snmp, syslog, dns, dhcp, ldap, ftp, tftp, coap, proxy] },
-  // Section MCP : le module MCP, le module Serveurs MCP (désactivé par défaut) et la page de chaque
-  // serveur installé (voir mcp-pages.js).
-  { id: 'mcp', modules: [mcp, mcpServers] },
+  { id: 'mcp', modules: [mcp] },
   { id: 'tools', modules: [simulator, trends, ca, explorer, serial] }
 ]
 

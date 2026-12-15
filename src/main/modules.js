@@ -20,7 +20,6 @@ import { trendsMainModule } from '@modules/trends/main'
 import { caMainModule } from '@modules/ca/main'
 import { explorerMainModule } from '@modules/explorer/main'
 import { serialMainModule } from '@modules/serial/main'
-import { mcpServersMainModule } from './mcp-servers'
 
 /**
  * Modules chargés côté process principal. Ajouter les nouveaux modules ici.
@@ -51,7 +50,5 @@ export const mainModules = [
   trendsMainModule,
   caMainModule,
   explorerMainModule,
-  serialMainModule,
-  // Serveurs MCP installés (module de l'application, désactivé par défaut).
-  mcpServersMainModule
+  serialMainModule
 ]

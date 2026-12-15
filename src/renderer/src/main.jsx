@@ -7,7 +7,6 @@ import { loadModuleConfigs, setModuleExtensions } from '@azerxim/sulfur-sdk/host
 import { availableModules, loadDisabledModules, loadRejectedModules } from './enabled-modules'
 import { loadExternalModules } from './external-modules'
 import { loadModuleActivity } from './activity'
-import { loadMcpServers } from './mcp-servers'
 import App from './App'
 import './index.css'
 
@@ -30,9 +29,6 @@ loadExternalModules()
       loadModuleConfigs(availableModules().modules.map((m) => m.manifest.id)),
       loadDisabledModules().then((list) => {
         preferences.disabledModules = list
-        // Serveurs MCP installés : une page chacun dans la barre latérale. Module désactivé (par
-        // défaut) : ses canaux n'existent pas, l'appel ferait journaliser une erreur au process principal.
-        if (!list?.includes('mcp-servers')) return loadMcpServers()
       })
     ])
   )
