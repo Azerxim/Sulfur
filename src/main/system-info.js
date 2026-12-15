@@ -3,6 +3,7 @@ import { setLanguage } from '@azerxim/sulfur-sdk'
 import { builtinManifest } from '@modules/builtin'
 import { WINDOW_BACKGROUNDS, applyNativeTheme, savePreferences } from './preferences'
 import os from 'os'
+import { configureAdapter, listAdapters } from './network-adapters'
 /** Informations système du PC (canal IPC `system:info`). */
 export function getSystemInfo() {
   const interfaces = Object.entries(os.networkInterfaces()).map(([name, addresses]) => ({
@@ -46,6 +47,9 @@ export const systemMainModule = {
   manifest: builtinManifest({ id: 'system', name: 'Système', description: 'Informations sur le PC et préférences' }),
   activate(ctx) {
     ctx.handle('info', getSystemInfo)
+    // Cartes réseau (Windows) : configuration IPv4, modification si Sulfur est lancé en administrateur.
+    ctx.handle('adapters', () => listAdapters())
+    ctx.handle('configureAdapter', (config) => configureAdapter(config))
     // Langue des messages produits par le process principal (erreurs, journaux des serveurs).
     ctx.handle('setLanguage', (lang) => savePreferences({ language: setLanguage(lang) }).language)
     // Thème des éléments natifs (boîtes de dialogue, fond de fenêtre).

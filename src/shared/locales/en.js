@@ -174,7 +174,60 @@ export default {
     noIp: 'No external IPv4 address (PC offline?)',
     interfaces: 'Network interfaces',
     showInternal: 'Show internal interfaces',
-    internal: 'internal'
+    internal: 'internal',
+    adapters: {
+      edit: 'Edit',
+      editTitle: 'Settings of {name}',
+      needsAdmin: 'Run Sulfur as administrator to change network adapter settings.',
+      states: {
+        Up: 'Connected',
+        Disconnected: 'Cable unplugged',
+        Disabled: 'Disabled'
+      },
+      dhcp: 'DHCP',
+      static: 'Static address',
+      gateway: 'Gateway',
+      dns: 'DNS',
+      enabled: 'Adapter enabled',
+      disabledHint:
+        'A disabled adapter has no IP configuration; its settings are kept and resume when it is enabled again.',
+      ipv4: 'IPv4 address',
+      modes: {
+        dhcp: 'Automatic (DHCP)',
+        static: 'Static addresses'
+      },
+      address: 'IP address',
+      mask: 'Mask',
+      addAddress: 'Add an address',
+      removeAddress: 'Remove this address',
+      dnsModes: {
+        auto: 'Automatic',
+        manual: 'Manual'
+      },
+      dnsServers: 'DNS servers',
+      dnsPlaceholder: 'e.g. 192.168.0.1, 8.8.8.8',
+      noDnsHint: 'Without DHCP, no DNS server is received automatically: enter them if needed.',
+      warning: 'Applying may cut current connections on this adapter, including remote access.',
+      apply: 'Apply',
+      confirm: 'Confirm?',
+      cancel: 'Cancel',
+      applied: 'Settings of {name} applied.'
+    },
+    errors: {
+      notSupported: 'Changing network adapters is only available on Windows',
+      notElevated: 'Administrator rights required: run Sulfur as administrator',
+      unknownAdapter: 'Unknown network adapter: {name}',
+      invalidAddress: 'Invalid IP address: {value}',
+      invalidMask: 'Invalid mask: {value}',
+      noAddress: 'Enter at least one IP address',
+      duplicateAddress: 'Duplicate address: {value}',
+      invalidGateway: 'Invalid gateway: {value}',
+      gatewayOutside: 'Gateway {value} is not in the subnet of any address of the adapter',
+      invalidDns: 'Invalid DNS server: {value}',
+      applyFailed: 'Windows refused the change: {message}',
+      powershell: 'PowerShell failed: {message}',
+      timeout: 'PowerShell does not respond'
+    }
   },
   'mcp-servers': {
     name: 'MCP servers',

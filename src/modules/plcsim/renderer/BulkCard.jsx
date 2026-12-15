@@ -72,6 +72,23 @@ function preview(operation, tag, regex, value, current) {
   return known ? formatValue(Number(current.value) + delta) : `${delta >= 0 ? '+' : ''}${delta}`
 }
 
+/**
+ * Résultat d'une écriture sur plusieurs instances (détail `instances`) : `error` résume les échecs,
+ * regroupés par message ; null si toutes les instances ont été écrites.
+ */
+function summarize(result) {
+  if (!result.instances) return result
+  const failed = result.instances.filter((i) => i.error)
+  if (!failed.length) return { ...result, error: null }
+  const groups = new Map()
+  for (const f of failed) groups.set(f.error, [...(groups.get(f.error) ?? []), f.instance])
+  const lines = [...groups].map(([message, refs]) =>
+    t('plcsim.bulk.instances.failure', { instances: refs.join(', '), message })
+  )
+  const head = t('plcsim.bulk.instances.failed', { count: failed.length, total: result.instances.length })
+  return { ...result, error: [head, ...lines].join('\n') }
+}
+
 /** Nom avec la partie qui correspond à l'expression surlignée (groupes capturés en info-bulle). */
 function HighlightedName({ name, regex }) {
   const h = highlightMatch(name, regex)
@@ -108,7 +125,13 @@ function RowStatus({ row }) {
     : row.result?.error
       ? [faCircleXmark, 'text-red-300', row.result.error]
       : row.result
-        ? [faCircleCheck, 'text-emerald-300', t('plcsim.bulk.written')]
+        ? [
+            faCircleCheck,
+            'text-emerald-300',
+            row.result.instances
+              ? t('plcsim.bulk.instances.written', { count: row.result.instances.length })
+              : t('plcsim.bulk.written')
+          ]
         : row.kind === 'skipped'
           ? [null, 'text-slate-600', t('plcsim.bulk.skipped')]
           : row.kind === 'unchanged'
@@ -118,7 +141,7 @@ function RowStatus({ row }) {
   return (
     <span className={`flex items-start gap-1.5 ${tone}`}>
       {icon && <FontAwesomeIcon icon={icon} className="mt-0.5 size-3 shrink-0" />}
-      <span>{text}</span>
+      <span className="whitespace-pre-line">{text}</span>
     </span>
   )
 }
@@ -146,10 +169,18 @@ export default function BulkCard({ status, instance, onSelect, tagTable }) {
     dataType: '',
     operation: 'set',
     value: '',
-    helper: false
+    helper: false,
+    allInstances: false
   })
   const connected = status.connected
   const running = instance && instance.state !== 'Off'
+  // Autres instances sous tension (tous PC connectés) : cibles de l'option « toutes les instances ».
+  const others = useMemo(
+    () => (status.instances ?? []).filter((i) => i.state !== 'Off' && i.ref !== instance?.ref),
+    [status.instances, instance?.ref]
+  )
+  const everywhere = !!form.allInstances && others.length > 0
+  const targetCount = everywhere ? others.length + 1 : 1
   const tags = tagTable.tags
   const csvMode = form.source === 'csv'
   const update = (patch) => setForm((f) => ({ ...f, ...patch }))
@@ -164,7 +195,18 @@ export default function BulkCard({ status, instance, onSelect, tagTable }) {
   // Toute modification de la sélection ou de l'opération demande une nouvelle confirmation.
   useEffect(
     () => setArmed(null),
-    [form.source, form.pattern, form.caseSensitive, form.dataType, form.operation, form.value, tags, csv]
+    [
+      form.source,
+      form.pattern,
+      form.caseSensitive,
+      form.dataType,
+      form.operation,
+      form.value,
+      tags,
+      csv,
+      everywhere,
+      targetCount
+    ]
   )
   // Nouvelle sélection : aperçu depuis le début.
   useEffect(() => setShown(PAGE), [form.source, form.pattern, form.caseSensitive, form.dataType, tags, csv, filter])
@@ -287,7 +329,7 @@ export default function BulkCard({ status, instance, onSelect, tagTable }) {
     }
   }
 
-  const index = (list) => Object.fromEntries(list.map((r) => [r.name, r]))
+  const index = (list) => Object.fromEntries(list.map((r) => [r.name, summarize(r)]))
 
   const read = async (list) => {
     const values = await plcsimApi.bulkRead(
@@ -310,7 +352,7 @@ export default function BulkCard({ status, instance, onSelect, tagTable }) {
     if (armed !== 'apply') return setArmed('apply')
     setArmed(null)
     return run('apply', async () => {
-      setResults(index(await plcsimApi.bulkWrite(instance.ref, { operation, items })))
+      setResults(index(await plcsimApi.bulkWrite(instance.ref, { operation, items, allInstances: everywhere })))
       await read(items)
     })
   }
@@ -322,7 +364,7 @@ export default function BulkCard({ status, instance, onSelect, tagTable }) {
       const last = status.bulkUndo
       const list = await plcsimApi.bulkUndo()
       setResults(index(list))
-      if (last?.instance === instance.ref) await read(list.map((r) => byName.get(r.name)).filter(Boolean))
+      if (last?.instances?.includes(instance.ref)) await read(list.map((r) => byName.get(r.name)).filter(Boolean))
       setNotice(t('plcsim.undo.done', { count: list.filter((r) => !r.error).length }))
     })
   }
@@ -517,6 +559,20 @@ export default function BulkCard({ status, instance, onSelect, tagTable }) {
         </div>
       )}
 
+      <div className="flex flex-col gap-1">
+        <Checkbox
+          label={t('plcsim.bulk.instances.label', { count: others.length })}
+          checked={!!form.allInstances}
+          disabled={!others.length}
+          onChange={(e) => update({ allInstances: e.target.checked })}
+        />
+        <p className="text-xs text-slate-500" title={others.map((i) => i.ref).join('\n') || undefined}>
+          {others.length
+            ? t('plcsim.bulk.instances.hint', { instance: instance.ref })
+            : t('plcsim.bulk.instances.none')}
+        </p>
+      </div>
+
       <div
         className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 transition-colors ${
           armed === 'apply' ? 'border-red-500/40 bg-red-500/5' : 'border-ink-800 bg-ink-950/40'
@@ -524,13 +580,17 @@ export default function BulkCard({ status, instance, onSelect, tagTable }) {
       >
         <span className="min-w-0 flex-1 text-xs text-slate-400">
           {armed === 'apply'
-            ? t('plcsim.bulk.armed', { count: items.length, instance: instance.ref })
+            ? everywhere
+              ? t('plcsim.bulk.instances.armed', { count: items.length, instances: targetCount })
+              : t('plcsim.bulk.armed', { count: items.length, instance: instance.ref })
             : !running
               ? t('plcsim.variables.needsPower')
               : invalidDelta
                 ? t('plcsim.bulk.needsDelta')
                 : items.length
-                  ? t('plcsim.bulk.ready', { count: items.length, instance: instance.ref })
+                  ? everywhere
+                    ? t('plcsim.bulk.instances.ready', { count: items.length, instances: targetCount })
+                    : t('plcsim.bulk.ready', { count: items.length, instance: instance.ref })
                   : t('plcsim.bulk.nothing')}
         </span>
         {armed === 'apply' && (
@@ -553,10 +613,11 @@ export default function BulkCard({ status, instance, onSelect, tagTable }) {
         <div className="flex flex-wrap items-center gap-3 px-1 text-xs text-slate-500">
           <FontAwesomeIcon icon={faRotateLeft} className="size-3" />
           <span className="min-w-0 flex-1">
-            {t('plcsim.undo.last', {
+            {t(lastBulk.instances?.length > 1 ? 'plcsim.undo.lastMany' : 'plcsim.undo.last', {
               operation: t(`plcsim.bulk.operations.${lastBulk.operation}`),
               count: lastBulk.count,
-              instance: lastBulk.instance,
+              instance: lastBulk.instances?.[0] ?? lastBulk.instance,
+              instances: lastBulk.instances?.length ?? 1,
               time: new Date(lastBulk.time).toLocaleTimeString(getLocale(), { hour12: false })
             })}
           </span>

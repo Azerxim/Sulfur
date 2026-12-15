@@ -30,6 +30,9 @@ process: no native module to compile. The API folder is detected automatically (
   incremented (numeric), in one request, after confirmation (Esc to cancel). Preview of current and
   new values, match highlighted, filters (to change, unchanged, skipped, written, errors).
   - **Undo** of the last bulk change (values read just before writing).
+  - **All instances** (option): tags, addressed by name, are also written to every other powered-on
+    instance on all connected PCs; Toggle and Add start from each instance's own value. Results are
+    detailed per instance; undo covers them all.
   - **Presets**: expression, type, operation and value saved under a name.
   - **CSV**: "Name;DataType;Value" export of the selected tags, import of tag / value pairs
     (separator ; , or tab, optional header) to write.

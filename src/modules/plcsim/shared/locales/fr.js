@@ -198,7 +198,18 @@ export default {
       empty: "Aucune variable ne correspond à l'expression.",
       loadFirst: "Lisez la table des variables de l'instance pour sélectionner des variables.",
       shown: '{count} sur {total} affichées',
-      more: 'Afficher {count} de plus'
+      more: 'Afficher {count} de plus',
+      instances: {
+        label: 'Écrire aussi sur les autres instances sous tension ({count})',
+        hint: "Les variables sont désignées par leur nom sur chaque instance sous tension, de tous les PC connectés ; Inverser et Ajouter partent de la valeur de chaque instance. L'aperçu montre les valeurs de {instance}.",
+        none: 'Aucune autre instance sous tension.',
+        ready:
+          '{count} variables seront modifiées sur {instances} instances sous tension. Les valeurs actuelles sont lues avant l’écriture : la modification peut être annulée.',
+        armed: 'Cliquez de nouveau pour écrire {count} variables sur {instances} instances (Échap pour renoncer).',
+        written: 'Écrite sur {count} instances',
+        failed: 'Échec sur {count} des {total} instances',
+        failure: '{instances} : {message}'
+      }
     },
     tree: {
       more: 'Afficher plus ({count} restants)',
@@ -260,6 +271,7 @@ export default {
     },
     undo: {
       last: 'Dernière modification : {operation} sur {count} variables de {instance} à {time}',
+      lastMany: 'Dernière modification : {operation} sur {count} variables de {instances} instances à {time}',
       action: 'Annuler',
       confirm: 'Confirmer l’annulation ?',
       done: '{count} variables ont repris leur valeur précédente.'

@@ -231,8 +231,10 @@ export class PlcsimManager {
       bulkUndo: this.lastBulk
         ? {
             instance: this.lastBulk.instance,
+            instances: this.lastBulk.entries.map((e) => e.instance),
             operation: this.lastBulk.operation,
-            count: this.lastBulk.items.length,
+            // Variables distinctes modifiées (sur l'ensemble des instances).
+            count: new Set(this.lastBulk.entries.flatMap((e) => e.items.map((i) => i.name))).size,
             time: this.lastBulk.time
           }
         : null
@@ -768,8 +770,13 @@ export class PlcsimManager {
    * (booléens inversés) ou `add` (valeur de l'élément ajoutée à la valeur actuelle). Les valeurs
    * d'avant sont lues pour pouvoir annuler (`bulkUndo`). Une erreur sur une variable n'empêche pas
    * les autres : [{ name, value, error }] dans l'ordre des éléments.
+   *
+   * `allInstances` : les variables (désignées par leur nom) sont aussi écrites sur toutes les autres
+   * instances sous tension, de tous les PC connectés ; `toggle` et `add` partent de la valeur de
+   * chaque instance. Chaque résultat porte alors le détail `instances` : [{ instance, value, error }]
+   * (l'instance `ref` en premier), `value` et `error` restant ceux de l'instance `ref`.
    */
-  async bulkWrite(ref, { operation = 'set', items = [] } = {}) {
+  async bulkWrite(ref, { operation = 'set', items = [], allInstances = false } = {}) {
     if (!BULK_OPERATIONS.includes(operation)) throw new Error(t('plcsim.errors.unknownOperation', { operation }))
     const inst = this.instance(ref)
     const list = (Array.isArray(items) ? items : []).map((i) => ({
@@ -777,9 +784,38 @@ export class PlcsimManager {
       type: i.type,
       value: i.value
     }))
-    const results = list.map((item) => ({ name: item.name, value: null, error: null }))
-    if (!list.length) return results
+    if (!list.length) return list.map((item) => ({ name: item.name, value: null, error: null }))
 
+    const targets = allInstances
+      ? [inst, ...this.instances.filter((i) => i.ref !== inst.ref && i.state !== 'Off')]
+      : [inst]
+    const outcomes = await Promise.all(
+      targets.map((target) =>
+        this.bulkWriteOn(target, operation, list).catch((err) => ({
+          results: list.map((item) => ({ name: item.name, value: null, error: err.message })),
+          undo: []
+        }))
+      )
+    )
+    const entries = outcomes.map((o, k) => ({ instance: targets[k].ref, items: o.undo })).filter((e) => e.items.length)
+    if (entries.length) {
+      this.lastBulk = { instance: inst.ref, operation, time: new Date().toISOString(), entries }
+      this.emit()
+    }
+    if (targets.length === 1) return outcomes[0].results
+    return outcomes[0].results.map((result, k) => ({
+      ...result,
+      instances: outcomes.map((o, n) => ({
+        instance: targets[n].ref,
+        value: o.results[k].value,
+        error: o.results[k].error
+      }))
+    }))
+  }
+
+  /** Modification groupée sur une instance (voir `bulkWrite`) : { results, undo }. */
+  async bulkWriteOn(inst, operation, list) {
+    const results = list.map((item) => ({ name: item.name, value: null, error: null }))
     const previous = await this.bulkRead(inst.ref, list)
     const writes = []
     list.forEach((item, k) => {
@@ -808,32 +844,53 @@ export class PlcsimManager {
     const undo = done
       .filter((w) => !previous[w.index].error && previous[w.index].value !== null)
       .map((w) => ({ name: w.name, type: w.type, value: previous[w.index].value }))
-    if (undo.length) {
-      this.lastBulk = { instance: inst.ref, operation, time: new Date().toISOString(), items: undo }
-      this.emit()
-    }
-    return results
+    return { results, undo }
   }
 
-  /** Annule la dernière modification groupée : les variables reprennent leur valeur d'avant. */
+  /**
+   * Annule la dernière modification groupée : les variables reprennent leur valeur d'avant, sur
+   * chaque instance modifiée. [{ name, value, error }] ; avec plusieurs instances, chaque résultat
+   * porte aussi le détail `instances` (voir `bulkWrite`).
+   */
   async bulkUndo() {
     const last = this.lastBulk
     if (!last) throw new Error(t('plcsim.errors.nothingToUndo'))
-    const inst = this.instance(last.instance)
-    const results = last.items.map((item) => ({ name: item.name, value: null, error: null }))
-    const writes = []
-    last.items.forEach((item, k) => {
-      try {
-        const value = tagValue(item.type, item.value)
-        results[k].value = value
-        writes.push({ index: k, name: item.name, type: item.type, value })
-      } catch (err) {
-        results[k].error = err.message
-      }
-    })
-    await this.writeItems(inst, writes, results)
+    const outcomes = await Promise.all(
+      last.entries.map(async (entry) => {
+        const results = entry.items.map((item) => ({ name: item.name, value: null, error: null }))
+        const inst = this.findInstance(entry.instance)
+        if (!inst) {
+          const error = t('plcsim.errors.unknownInstance', { name: entry.instance })
+          return results.map((r) => ({ ...r, error }))
+        }
+        const writes = []
+        entry.items.forEach((item, k) => {
+          try {
+            const value = tagValue(item.type, item.value)
+            results[k].value = value
+            writes.push({ index: k, name: item.name, type: item.type, value })
+          } catch (err) {
+            results[k].error = err.message
+          }
+        })
+        await this.writeItems(inst, writes, results)
+        return results
+      })
+    )
     this.lastBulk = null
     this.emit()
-    return results
+    if (outcomes.length === 1) return outcomes[0]
+    // Résultats regroupés par variable (dans l'ordre de première apparition).
+    const byName = new Map()
+    outcomes.forEach((results, n) => {
+      for (const r of results) {
+        if (!byName.has(r.name)) byName.set(r.name, [])
+        byName.get(r.name).push({ instance: last.entries[n].instance, value: r.value, error: r.error })
+      }
+    })
+    return [...byName].map(([name, instances]) => {
+      const main = instances.find((i) => i.instance === last.instance) ?? instances[0]
+      return { name, value: main.value, error: main.error, instances }
+    })
   }
 }

@@ -198,7 +198,18 @@ export default {
       empty: 'No tag matches the expression.',
       loadFirst: "Read the instance's tag table to select tags.",
       shown: '{count} of {total} shown',
-      more: 'Show {count} more'
+      more: 'Show {count} more',
+      instances: {
+        label: 'Also write to the other powered-on instances ({count})',
+        hint: 'Tags are addressed by name on every powered-on instance, on all connected PCs; Toggle and Add start from each instance’s own value. The preview shows the values of {instance}.',
+        none: 'No other powered-on instance.',
+        ready:
+          '{count} tags will be changed on {instances} powered-on instances. Current values are read before writing: the change can be undone.',
+        armed: 'Click again to write {count} tags to {instances} instances (Esc to give up).',
+        written: 'Written to {count} instances',
+        failed: 'Failed on {count} of {total} instances',
+        failure: '{instances}: {message}'
+      }
     },
     tree: {
       more: 'Show more ({count} left)',
@@ -260,6 +271,7 @@ export default {
     },
     undo: {
       last: 'Last change: {operation} on {count} tags of {instance} at {time}',
+      lastMany: 'Last change: {operation} on {count} tags of {instances} instances at {time}',
       action: 'Undo',
       confirm: 'Confirm undo?',
       done: '{count} tags are back to their previous value.'

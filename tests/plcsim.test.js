@@ -608,6 +608,69 @@ describe('Connexions multiples', () => {
       expect(manager.status().connections.map((c) => c.id)).toEqual(['remote:10.0.0.5:50000', 'remote:10.0.0.6:50001'])
       expect(manager.status().connected).toBe(true)
     })
+
+    it('écrit en groupe sur toutes les instances sous tension et annule partout', async () => {
+      const runtimes = await connectedToAll()
+      // Une instance hors tension n'est pas écrite ; une variable absente est signalée sur son instance.
+      runtimes['10.0.0.5'].state.instances.push({ id: 9, name: 'Spare', cpuType: 'CPU1516', state: 'Off', ip: [] })
+      delete runtimes['10.0.0.6'].state.tags['Motor.On']
+      await manager.refreshAll()
+
+      const add = await manager.bulkWrite('PLC_1', {
+        operation: 'add',
+        items: [{ name: 'Motor.Speed', type: 'Float', value: '1' }],
+        allInstances: true
+      })
+      expect(add[0]).toMatchObject({ name: 'Motor.Speed', value: 13.5, error: null })
+      expect(add[0].instances).toEqual([
+        { instance: 'PLC_1', value: 13.5, error: null },
+        { instance: '10.0.0.5/PLC_1', value: 100, error: null },
+        { instance: '10.0.0.6:50001/Line', value: 13.5, error: null }
+      ])
+      expect(runtimes['10.0.0.5'].state.tags['Motor.Speed']).toBe(100)
+      expect(runtimes['10.0.0.6'].state.tags['Motor.Speed']).toBe(13.5)
+
+      const toggle = await manager.bulkWrite('PLC_1', {
+        operation: 'toggle',
+        items: [{ name: 'Motor.On', type: 'Bool' }],
+        allInstances: true
+      })
+      expect(toggle[0].error).toBeNull()
+      expect(toggle[0].instances.map((i) => i.instance)).not.toContain('10.0.0.5/Spare')
+      expect(toggle[0].instances[2].error).toMatch(/does not exist/)
+      expect([runtimes.local.state.tags['Motor.On'], runtimes['10.0.0.5'].state.tags['Motor.On']]).toEqual([
+        false,
+        false
+      ])
+      expect(manager.status().bulkUndo).toMatchObject({
+        instance: 'PLC_1',
+        instances: ['PLC_1', '10.0.0.5/PLC_1'],
+        operation: 'toggle',
+        count: 1
+      })
+
+      const undone = await manager.bulkUndo()
+      expect(undone).toEqual([
+        {
+          name: 'Motor.On',
+          value: true,
+          error: null,
+          instances: [
+            { instance: 'PLC_1', value: true, error: null },
+            { instance: '10.0.0.5/PLC_1', value: true, error: null }
+          ]
+        }
+      ])
+      expect([runtimes.local.state.tags['Motor.On'], runtimes['10.0.0.5'].state.tags['Motor.On']]).toEqual([true, true])
+
+      // Sans l'option, seule l'instance choisie est écrite.
+      const one = await manager.bulkWrite('PLC_1', {
+        operation: 'set',
+        items: [{ name: 'Motor.Speed', type: 'Float', value: '0' }]
+      })
+      expect(one).toEqual([{ name: 'Motor.Speed', value: 0, error: null }])
+      expect(runtimes['10.0.0.5'].state.tags['Motor.Speed']).toBe(100)
+    })
   })
 })
 

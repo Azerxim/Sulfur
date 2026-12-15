@@ -178,7 +178,60 @@ export default {
     noIp: 'Aucune adresse IPv4 externe (PC hors réseau ?)',
     interfaces: 'Interfaces réseau',
     showInternal: 'Afficher les interfaces internes',
-    internal: 'interne'
+    internal: 'interne',
+    adapters: {
+      edit: 'Modifier',
+      editTitle: 'Paramètres de {name}',
+      needsAdmin: 'Lancez Sulfur en administrateur pour modifier les paramètres des cartes réseau.',
+      states: {
+        Up: 'Connectée',
+        Disconnected: 'Câble débranché',
+        Disabled: 'Désactivée'
+      },
+      dhcp: 'DHCP',
+      static: 'Adresse fixe',
+      gateway: 'Passerelle',
+      dns: 'DNS',
+      enabled: 'Carte activée',
+      disabledHint:
+        'Une carte désactivée n’a plus de configuration IP ; ses paramètres sont conservés et reprennent à sa réactivation.',
+      ipv4: 'Adresse IPv4',
+      modes: {
+        dhcp: 'Automatique (DHCP)',
+        static: 'Adresses fixes'
+      },
+      address: 'Adresse IP',
+      mask: 'Masque',
+      addAddress: 'Ajouter une adresse',
+      removeAddress: 'Retirer cette adresse',
+      dnsModes: {
+        auto: 'Automatique',
+        manual: 'Manuel'
+      },
+      dnsServers: 'Serveurs DNS',
+      dnsPlaceholder: 'ex. 192.168.0.1, 8.8.8.8',
+      noDnsHint: 'Sans DHCP, aucun serveur DNS n’est reçu automatiquement : saisissez-les au besoin.',
+      warning: 'Appliquer peut couper les connexions en cours sur cette carte, y compris un accès à distance.',
+      apply: 'Appliquer',
+      confirm: 'Confirmer ?',
+      cancel: 'Annuler',
+      applied: 'Paramètres de {name} appliqués.'
+    },
+    errors: {
+      notSupported: 'La modification des cartes réseau n’est disponible que sous Windows',
+      notElevated: 'Droits administrateur requis : relancez Sulfur en administrateur',
+      unknownAdapter: 'Carte réseau inconnue : {name}',
+      invalidAddress: 'Adresse IP invalide : {value}',
+      invalidMask: 'Masque invalide : {value}',
+      noAddress: 'Saisissez au moins une adresse IP',
+      duplicateAddress: 'Adresse en double : {value}',
+      invalidGateway: 'Passerelle invalide : {value}',
+      gatewayOutside: 'La passerelle {value} n’est dans le sous-réseau d’aucune adresse de la carte',
+      invalidDns: 'Serveur DNS invalide : {value}',
+      applyFailed: 'Windows a refusé la modification : {message}',
+      powershell: 'Échec de PowerShell : {message}',
+      timeout: 'PowerShell ne répond pas'
+    }
   },
   'mcp-servers': {
     name: 'Serveurs MCP',

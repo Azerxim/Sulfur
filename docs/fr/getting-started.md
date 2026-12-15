@@ -41,7 +41,9 @@ La barre latérale liste les modules, suivis de trois pages :
 
 - **Accueil** : présentation de Sulfur, étapes de prise en main et modules regroupés par famille ;
 - **Informations** : nom d'hôte, système, versions et adresses de chaque interface réseau (utile pour
-  diriger un client distant vers Sulfur) ;
+  diriger un client distant vers Sulfur). Sous Windows, avec Sulfur lancé en administrateur, les
+  paramètres d'une carte se modifient sur place : activation, DHCP ou adresses fixes (plusieurs par
+  carte), passerelle et serveurs DNS ;
 - **Paramètres** : trois onglets.
   - *Général* : langue, thème, page affichée au démarrage, import / export des configurations ;
   - *Modules* : modules activés, paquets de modules externes (voir [Gestion des modules](module-management.md)) ;

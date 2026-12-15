@@ -41,7 +41,9 @@ The sidebar lists the modules, followed by three pages:
 
 - **Home**: presentation of Sulfur, getting-started steps and the modules grouped by kind;
 - **Information**: host name, system, versions, and the addresses of every network interface (useful
-  to point a remote client at Sulfur);
+  to point a remote client at Sulfur). On Windows, with Sulfur run as administrator, an adapter's
+  settings can be changed in place: enabled state, DHCP or static addresses (several per adapter),
+  gateway and DNS servers;
 - **Settings**: three tabs.
   - *General*: language, theme, page shown at start-up, import / export of the configurations;
   - *Modules*: enabled modules, external module packages (see [Managing modules](module-management.md));

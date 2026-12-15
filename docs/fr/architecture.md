@@ -22,6 +22,7 @@ src/
 │   ├── module-packages.js   # Dossiers des paquets : vérifications, import, protocole sulfur-module://
 │   ├── preferences.js       # preferences.json (thème, langue…)
 │   ├── system-info.js       # Informations sur le PC (canaux system:*)
+│   ├── network-adapters.js  # Cartes réseau Windows : lecture et modification (PowerShell)
 │   ├── updater.js           # Mises à jour automatiques (electron-updater)
 │   ├── ai-control.js        # Pilotage par une IA : serveur MCP (Paramètres → Pilotage IA)
 │   ├── mcp-servers.js       # Serveurs MCP installés : lancement, arrêt, test (section MCP)

@@ -33,6 +33,9 @@ automatiquement (version la plus récente dans
   confirmation (Échap pour renoncer). Aperçu des valeurs actuelles et nouvelles, correspondance
   surlignée, filtres (à modifier, inchangées, ignorées, écrites, erreurs).
   - **Annulation** de la dernière modification groupée (valeurs lues juste avant l'écriture).
+  - **Toutes les instances** (option) : les variables, désignées par leur nom, sont aussi écrites sur
+    toutes les autres instances sous tension de tous les PC connectés ; Inverser et Ajouter partent de
+    la valeur de chaque instance. Résultat détaillé par instance ; l'annulation les couvre toutes.
   - **Préréglages** : expression, type, opération et valeur enregistrés sous un nom.
   - **CSV** : export « Name;DataType;Value » des variables choisies, import de couples variable /
     valeur (séparateur ; , ou tabulation, en-tête facultatif) à écrire.
