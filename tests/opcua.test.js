@@ -261,9 +261,11 @@ describe('Tableaux et types structurés', () => {
     expect(server.values().Table).toEqual([7, 8, 9])
     expect(await errorOf(client.write(nodeId('Table'), '1.5, 2'))).toBe(t('errors.invalidInteger', { value: '1.5' }))
 
-    const wave = (await client.read(nodeId('Wave'))).value
-    expect(wave).toHaveLength(4)
-    expect(new Set(wave).size).toBeGreaterThan(1) // éléments déphasés
+    expect((await client.read(nodeId('Wave'))).value).toHaveLength(4)
+    // Éléments déphasés, dès le premier pas de simulation (tous à la valeur initiale avant lui).
+    await expect
+      .poll(async () => new Set((await client.read(nodeId('Wave'))).value).size, { timeout: 2000 })
+      .toBeGreaterThan(1)
   })
 
   it('gère les structures imbriquées et les tableaux de structures', async () => {
