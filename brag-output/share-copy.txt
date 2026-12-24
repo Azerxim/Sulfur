@@ -1,0 +1,3 @@
+You can't unplug a real PLC just to see if your software copes. So I built Sulfur: a free, open-source desktop simulator for OPC UA, Modbus, Siemens S7, MQTT and more. Start a server, freeze a sensor, and find out what breaks before the plant does.
+
+https://github.com/Azerxim/Sulfur
