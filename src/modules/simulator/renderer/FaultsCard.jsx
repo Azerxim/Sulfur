@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faBroom, faPlus, faPowerOff, faTrashCan } from '@fortawesome/free-solid-svg-icons'
 import { Button, Card, CommitInput, Input, Select } from '@azerxim/sulfur-sdk/ui'
@@ -107,11 +107,15 @@ export default function FaultsCard({ faults, onChange, targets, status, onError 
 
   // Compte à rebours des défauts à durée limitée.
   const counting = status.faults.some((f) => f.until)
-  useEffect(() => {
+  // L'heure est relue avant l'affichage à chaque changement des défauts : sinon, un défaut qui vient
+  // d'être activé est décompté depuis l'ouverture de la page (durée trop longue pendant 500 ms).
+  useLayoutEffect(() => {
     if (!counting) return
-    const timer = setInterval(() => setNow(Date.now()), 500)
+    const tick = () => setNow(Date.now())
+    tick()
+    const timer = setInterval(tick, 500)
     return () => clearInterval(timer)
-  }, [counting])
+  }, [counting, status.faults])
 
   const call = (action) => action().catch((err) => onError(err.message))
 
